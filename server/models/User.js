@@ -24,7 +24,7 @@ const userSchema = new mongoose.Schema(
 
     role: {
       type: String,
-      enum: ['citizen', 'department', 'admin'],
+      enum: ['citizen', 'department', 'admin', 'ngo'],
       default: 'citizen',
     },
 
@@ -39,6 +39,39 @@ const userSchema = new mongoose.Schema(
       ],
       default: null,
     },
+
+    organizationName: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+
+    serviceAreas: {
+      type: [String],
+      default: [],
+    },
+
+    supportedCategories: {
+      type: [String],
+      default: [],
+    },
+
+    ngoApprovalStatus: {
+      type: String,
+      enum: ['Pending Approval', 'Approved', 'Rejected', null],
+      default: null,
+    },
+
+    // Password reset fields
+passwordResetTokenHash: {
+  type: String,
+  default: null,
+},
+
+passwordResetExpires: {
+  type: Date,
+  default: null,
+},
   },
   {
     timestamps: true,

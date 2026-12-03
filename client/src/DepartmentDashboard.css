@@ -1664,3 +1664,166 @@
   color: #475569;
   overflow-wrap: anywhere;
 }
+
+/* Administrator: NGO application review */
+.cp-ngo-mode > :not(.cp-ngo-applications-section) {
+  display: none;
+}
+
+.cp-ngo-filter-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 22px;
+}
+
+.cp-ngo-filter-tabs button {
+  padding: 9px 14px;
+  border: 1px solid #dce4f0;
+  border-radius: 9px;
+  background: #fff;
+  color: #44536b;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.cp-ngo-filter-tabs button.active {
+  border-color: #2563eb;
+  background: #eaf1ff;
+  color: #1d4ed8;
+}
+
+.cp-ngo-message {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 16px;
+  padding: 13px 15px;
+  border: 1px solid #b7e4ce;
+  border-radius: 10px;
+  background: #effcf5;
+  color: #166534;
+  font-size: 13px;
+}
+
+.cp-ngo-list {
+  display: grid;
+  gap: 16px;
+}
+
+.cp-ngo-card {
+  padding: 22px;
+  border: 1px solid #e1e8f2;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(31, 48, 84, 0.045);
+}
+
+.cp-ngo-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.cp-ngo-icon {
+  display: grid;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 12px;
+  background: #eaf1ff;
+  color: #2563eb;
+}
+
+.cp-ngo-card-heading > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.cp-ngo-card-heading h2 {
+  margin: 0;
+  color: #172641;
+  font-size: 17px;
+}
+
+.cp-ngo-card-heading p {
+  margin: 5px 0 0;
+  color: #66758b;
+  font-size: 12px;
+}
+
+.cp-ngo-status {
+  padding: 6px 9px;
+  border-radius: 20px;
+  background: #fff4df;
+  color: #925600;
+  font-size: 10px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.cp-ngo-status-approved {
+  background: #e4f8eb;
+  color: #166534;
+}
+
+.cp-ngo-status-rejected {
+  background: #ffebeb;
+  color: #b42318;
+}
+
+.cp-ngo-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid #edf0f5;
+}
+
+.cp-ngo-details > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cp-ngo-details strong {
+  color: #6a7890;
+  font-size: 11px;
+}
+
+.cp-ngo-details span {
+  overflow-wrap: anywhere;
+  color: #253650;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.cp-ngo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+@media (max-width: 560px) {
+  .cp-ngo-card {
+    padding: 16px;
+  }
+
+  .cp-ngo-card-heading {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .cp-ngo-status {
+    margin-left: 57px;
+  }
+
+  .cp-ngo-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

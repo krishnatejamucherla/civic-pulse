@@ -2,13 +2,15 @@ import { startVerificationWorker } from './services/verificationWorker.js';
 import express from 'express';
 import issueRoutes from './routes/issueRoutes.js';
 import authRoutes from './routes/authRoutes.js';
+import adminRoutes from './routes/adminRoutes.js';
+import ngoRoutes from './routes/ngoRoutes.js';
 import mongoose from 'mongoose';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import notificationRoutes from './routes/notificationRoutes.js';
-
+import { verifyEmailConnection } from './services/emailService.js';
 
 dotenv.config();
 
@@ -29,6 +31,8 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 // Routes
 app.use('/api/issues', issueRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/ngo', ngoRoutes);
 app.use('/api/notifications', notificationRoutes);
 // Health check endpoint
 app.get('/api/health', (req, res) => {
@@ -102,9 +106,17 @@ mongoose
 
   startVerificationWorker();
 
-  app.listen(PORT, () => {
-    console.log(`Server running on http://localhost:${PORT}`);
+verifyEmailConnection()
+  .then(() => {
+    console.log('Brevo email service is ready');
+  })
+  .catch((err) => {
+    console.error('Brevo SMTP connection failed:', err.message);
   });
+
+app.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
+});
 })
   .catch((err) => {
     console.error('MongoDB connection error:', err.message);

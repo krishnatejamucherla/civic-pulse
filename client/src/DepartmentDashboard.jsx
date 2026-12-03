@@ -19,11 +19,16 @@ import {
   ShieldCheck,
   Users,
   X,
+  Building2,
+  Check,
 } from 'lucide-react';
 import './DepartmentDashboard.css';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 const API = `${API_BASE}/api/issues`;
+const ADMIN_API = `${API_BASE}/api/admin`;
+const NGO_STATUSES = ['Pending Approval', 'Approved', 'Rejected'];
+
 
 const STATUSES = ['Reported', 'In Progress', 'Resolved'];
 
@@ -46,7 +51,13 @@ function DepartmentDashboard({ token, user, onLogout }) {
   const [savingId, setSavingId] = useState(null);
   const [error, setError] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
-
+    const [activeSection, setActiveSection] = useState('complaints');
+  const [ngoApplications, setNgoApplications] = useState([]);
+  const [ngoStatusFilter, setNgoStatusFilter] = useState('Pending Approval');
+  const [ngoLoading, setNgoLoading] = useState(false);
+  const [ngoError, setNgoError] = useState('');
+  const [ngoMessage, setNgoMessage] = useState('');
+  const [processingNgoId, setProcessingNgoId] = useState(null);
   const isAdmin = user?.role === 'admin';
 
   const loadIssues = useCallback(async (showRefresh = false) => {
@@ -71,6 +82,72 @@ function DepartmentDashboard({ token, user, onLogout }) {
       setRefreshing(false);
     }
   }, [token]);
+
+    const loadNgoApplications = useCallback(async () => {
+    if (!isAdmin) return;
+
+    setNgoLoading(true);
+    setNgoError('');
+
+    try {
+      const response = await axios.get(`${ADMIN_API}/ngos`, {
+        params: { status: ngoStatusFilter },
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      setNgoApplications(Array.isArray(response.data) ? response.data : []);
+    } catch (err) {
+      setNgoError(
+        err.response?.data?.error ||
+          'Unable to load NGO applications.'
+      );
+    } finally {
+      setNgoLoading(false);
+    }
+  }, [isAdmin, ngoStatusFilter, token]);
+
+  useEffect(() => {
+    if (activeSection === 'ngos' && isAdmin) {
+      loadNgoApplications();
+    }
+  }, [activeSection, isAdmin, loadNgoApplications]);
+
+  const reviewNgoApplication = async (ngo, status) => {
+    if (!isAdmin || !['Approved', 'Rejected'].includes(status)) return;
+
+    const confirmed = window.confirm(
+      `${status} the application from ${ngo.organizationName || ngo.name}?`
+    );
+
+    if (!confirmed) return;
+
+    setProcessingNgoId(ngo._id);
+    setNgoError('');
+    setNgoMessage('');
+
+    try {
+      const response = await axios.patch(
+        `${ADMIN_API}/ngos/${ngo._id}/approval`,
+        { status },
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+
+      setNgoMessage(
+        response.data?.message || `Application ${status.toLowerCase()}.`
+      );
+
+      await loadNgoApplications();
+    } catch (err) {
+      setNgoError(
+        err.response?.data?.error ||
+          'Unable to update the NGO application.'
+      );
+    } finally {
+      setProcessingNgoId(null);
+    }
+  };
 
   useEffect(() => {
     loadIssues();
@@ -249,7 +326,10 @@ const updateStatus = async (issue) => {
             <button
               key={label}
               className={`cp-nav-item ${filter === itemFilter ? 'active' : ''}`}
-              onClick={() => selectFilter(itemFilter)}
+                      onClick={() => {
+                      setActiveSection('complaints');
+                      selectFilter(itemFilter);
+                    }}
             >
               <Icon size={19} />
               <span>{label}</span>
@@ -258,6 +338,18 @@ const updateStatus = async (issue) => {
           ))}
         </nav>
 
+          {isAdmin && (
+            <button
+              className={`cp-nav-item ${activeSection === 'ngos' ? 'active' : ''}`}
+              onClick={() => {
+                setActiveSection('ngos');
+                setSidebarOpen(false);
+              }}
+            >
+              <Building2 size={19} />
+              <span>NGO Applications</span>
+            </button>
+          )}
         <div className="cp-sidebar-divider" />
 
         <div className="cp-workspace-label">YOUR ACCESS</div>
@@ -321,8 +413,145 @@ const updateStatus = async (issue) => {
           </div>
         </header>
 
-        <main className="cp-content" id="dashboard">
-          <section className="cp-page-heading">
+            <main
+              className={`cp-content ${activeSection === 'ngos' ? 'cp-ngo-mode' : ''}`}
+              id="dashboard"
+            >
+            {activeSection === 'ngos' && isAdmin && (
+                <section className="cp-ngo-applications-section">
+                  <div className="cp-page-heading">
+                    <div>
+                      <div className="cp-eyebrow">ADMINISTRATION</div>
+                      <h1>NGO Applications</h1>
+                      <p>Review organizations requesting access to CivicPulse.</p>
+                    </div>
+                    <button
+                      className="cp-button cp-button-secondary"
+                      onClick={loadNgoApplications}
+                      disabled={ngoLoading}
+                    >
+                      <RefreshCw size={16} className={ngoLoading ? 'cp-spin' : ''} />
+                      {ngoLoading ? 'Refreshing...' : 'Refresh applications'}
+                    </button>
+                  </div>
+
+                  <div className="cp-ngo-filter-tabs">
+                    {NGO_STATUSES.map((status) => (
+                      <button
+                        key={status}
+                        className={ngoStatusFilter === status ? 'active' : ''}
+                        onClick={() => setNgoStatusFilter(status)}
+                      >
+                        {status}
+                      </button>
+                    ))}
+                  </div>
+
+                  {ngoMessage && (
+                    <div className="cp-ngo-message" role="status">
+                      <Check size={18} />
+                      {ngoMessage}
+                    </div>
+                  )}
+
+                  {ngoError && (
+                    <div className="cp-error-banner" role="alert">
+                      <AlertCircle size={19} />
+                      <span>{ngoError}</span>
+                      <button onClick={loadNgoApplications}>Try again</button>
+                    </div>
+                  )}
+
+                  {ngoLoading ? (
+                    <div className="cp-state-panel">
+                      <span className="cp-loading-spinner" />
+                      <strong>Loading applications</strong>
+                      <p>Retrieving NGO applications...</p>
+                    </div>
+                  ) : ngoApplications.length === 0 ? (
+                    <div className="cp-state-panel">
+                      <span className="cp-empty-icon">
+                        <Building2 size={25} />
+                      </span>
+                      <strong>No {ngoStatusFilter.toLowerCase()} applications</strong>
+                      <p>Applications with this status will appear here.</p>
+                    </div>
+                  ) : (
+                    <div className="cp-ngo-list">
+                      {ngoApplications.map((ngo) => (
+                        <article className="cp-ngo-card" key={ngo._id}>
+                          <div className="cp-ngo-card-heading">
+                            <span className="cp-ngo-icon">
+                              <Building2 size={22} />
+                            </span>
+                            <div>
+                              <h2>{ngo.organizationName || 'Unnamed organization'}</h2>
+                              <p>{ngo.name || 'Contact name unavailable'}</p>
+                            </div>
+                            <span
+                              className={`cp-ngo-status cp-ngo-status-${(
+                                ngo.ngoApprovalStatus || 'Pending Approval'
+                              ).toLowerCase().replace(/\s+/g, '-')}`}
+                            >
+                              {ngo.ngoApprovalStatus || 'Pending Approval'}
+                            </span>
+                          </div>
+
+                          <div className="cp-ngo-details">
+                            <div>
+                              <strong>Email</strong>
+                              <span>{ngo.email || 'Not provided'}</span>
+                            </div>
+                            <div>
+                              <strong>Service areas</strong>
+                              <span>
+                                {Array.isArray(ngo.serviceAreas) && ngo.serviceAreas.length
+                                  ? ngo.serviceAreas.join(', ')
+                                  : 'None specified'}
+                              </span>
+                            </div>
+                            <div>
+                              <strong>Supported categories</strong>
+                              <span>
+                                {Array.isArray(ngo.supportedCategories) &&
+                                ngo.supportedCategories.length
+                                  ? ngo.supportedCategories.join(', ')
+                                  : 'None specified'}
+                              </span>
+                            </div>
+                            <div>
+                              <strong>Application date</strong>
+                              <span>{formatDate(ngo.createdAt)}</span>
+                            </div>
+                          </div>
+
+                          {ngo.ngoApprovalStatus === 'Pending Approval' && (
+                            <div className="cp-ngo-actions">
+                              <button
+                                className="cp-button cp-button-primary"
+                                disabled={processingNgoId === ngo._id}
+                                onClick={() => reviewNgoApplication(ngo, 'Approved')}
+                              >
+                                <Check size={16} />
+                                {processingNgoId === ngo._id ? 'Processing...' : 'Approve'}
+                              </button>
+                              <button
+                                className="cp-button cp-button-secondary"
+                                disabled={processingNgoId === ngo._id}
+                                onClick={() => reviewNgoApplication(ngo, 'Rejected')}
+                              >
+                                <X size={16} />
+                                Reject
+                              </button>
+                            </div>
+                          )}
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              )}
+            <section className="cp-page-heading">
             <div>
               <div className="cp-eyebrow">CIVIC OPERATIONS CENTER</div>
               <h1>{filter === 'All' ? 'Dashboard overview' : `${filter} complaints`}</h1>

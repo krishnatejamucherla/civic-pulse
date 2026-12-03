@@ -1,0 +1,641 @@
+
+
+.ngo-dashboard {
+  --ngo-green-950: #103b2b;
+  --ngo-green-900: #145438;
+  --ngo-green-800: #176b43;
+  --ngo-green-700: #198754;
+  --ngo-green-600: #22a06b;
+  --ngo-green-500: #35b779;
+  --ngo-mint-100: #e8f8ee;
+  --ngo-mint-50: #f2fbf5;
+  --ngo-text: #18352a;
+  --ngo-muted: #718477;
+  --ngo-border: #dcebe0;
+
+  min-height: 100vh;
+  color: var(--ngo-text);
+  background:
+    radial-gradient(ellipse at 8% 0%, #dff6e6 0, transparent 34%),
+    #f5faf6;
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+}
+
+.ngo-dashboard *,
+.ngo-dashboard *::before,
+.ngo-dashboard *::after {
+  box-sizing: border-box;
+}
+
+.ngo-dashboard button {
+  font: inherit;
+}
+
+.ngo-header {
+  position: relative;
+  z-index: 1;
+  min-height: 78px;
+  padding: 14px max(4%, calc((100% - 1240px) / 2));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  background: linear-gradient(115deg, #103b2b, #176b43 70%, #218957);
+  color: #fff;
+  box-shadow: 0 5px 22px rgba(16, 59, 43, 0.15);
+}
+
+.ngo-brand,
+.ngo-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.ngo-brand-icon {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.23);
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #d3ffe1;
+}
+
+.ngo-brand strong,
+.ngo-brand small {
+  display: block;
+}
+
+.ngo-brand strong {
+  font-size: 21px;
+  font-weight: 850;
+  letter-spacing: -0.5px;
+}
+
+.ngo-brand small {
+  margin-top: 3px;
+  color: #c5ead2;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+.ngo-header-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.ngo-main {
+  width: min(1180px, 92%);
+  margin: 34px auto 60px;
+}
+
+.ngo-welcome {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 27px;
+  padding: clamp(24px, 4vw, 38px);
+  overflow: hidden;
+  border: 1px solid #cfead7;
+  border-radius: 24px;
+  background: linear-gradient(115deg, #e6f8eb, #f8fdf9 72%);
+  box-shadow: 0 8px 30px rgba(24, 107, 67, 0.055);
+}
+
+.ngo-welcome::after {
+  content: "";
+  position: absolute;
+  width: 190px;
+  height: 190px;
+  right: -55px;
+  bottom: -110px;
+  border: 27px solid rgba(53, 183, 121, 0.1);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.ngo-welcome > div,
+.ngo-welcome > button {
+  position: relative;
+  z-index: 1;
+}
+
+.ngo-eyebrow {
+  margin: 0 0 9px;
+  color: var(--ngo-green-700);
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 1.7px;
+}
+
+.ngo-welcome h1 {
+  margin: 0;
+  color: var(--ngo-green-950);
+  font-size: clamp(26px, 4vw, 38px);
+  font-weight: 850;
+  letter-spacing: -1.1px;
+  overflow-wrap: anywhere;
+}
+
+.ngo-welcome p:last-child {
+  max-width: 680px;
+  margin: 12px 0 0;
+  color: #5f7768;
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.ngo-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 11px 16px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.18s ease, background 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.ngo-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.ngo-button:focus-visible,
+.ngo-tabs button:focus-visible {
+  outline: 3px solid #83dba7;
+  outline-offset: 3px;
+}
+
+.ngo-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.ngo-button-primary {
+  background: linear-gradient(135deg, #198754, #22a06b);
+  color: #fff;
+  box-shadow: 0 5px 13px rgba(25, 135, 84, 0.16);
+}
+
+.ngo-button-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #146c43, #198754);
+  box-shadow: 0 7px 17px rgba(25, 135, 84, 0.23);
+}
+
+.ngo-button-light {
+  border-color: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.09);
+  color: #fff;
+}
+
+.ngo-button-light:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.ngo-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 30px;
+  font-size: 11px;
+  font-weight: 850;
+  white-space: nowrap;
+}
+
+.ngo-status-approved {
+  border: 1px solid #b8e9c9;
+  background: #dcf8e6;
+  color: #17683e;
+}
+
+.ngo-status-pending {
+  border: 1px solid #f1dca1;
+  background: #fff4d5;
+  color: #865a05;
+}
+
+.ngo-status-rejected {
+  border: 1px solid #f2c6c6;
+  background: #ffe7e7;
+  color: #a42b36;
+}
+
+.ngo-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 30px;
+}
+
+.ngo-stat-card {
+  position: relative;
+  min-width: 0;
+  padding: 23px;
+  overflow: hidden;
+  border: 1px solid var(--ngo-border);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 5px 20px rgba(23, 84, 56, 0.045);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ngo-stat-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 25px rgba(23, 84, 56, 0.09);
+}
+
+.ngo-stat-card::after {
+  content: "";
+  position: absolute;
+  width: 78px;
+  height: 78px;
+  top: -34px;
+  right: -28px;
+  border-radius: 50%;
+  background: var(--ngo-mint-100);
+}
+
+.ngo-stat-card > span,
+.ngo-stat-card > strong,
+.ngo-stat-card > small {
+  position: relative;
+  z-index: 1;
+  display: block;
+}
+
+.ngo-stat-card > span {
+  color: var(--ngo-muted);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.ngo-stat-card > strong {
+  margin: 12px 0 7px;
+  color: var(--ngo-green-900);
+  font-size: 35px;
+  font-weight: 850;
+  letter-spacing: -1px;
+  overflow-wrap: anywhere;
+}
+
+.ngo-stat-card > small {
+  color: #829287;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.ngo-stat-card .ngo-approved-text {
+  color: var(--ngo-green-700);
+  font-size: 23px;
+  letter-spacing: -0.5px;
+}
+
+.ngo-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 0 0 22px;
+  padding: 6px;
+  border: 1px solid var(--ngo-border);
+  border-radius: 15px;
+  background: #eaf5ed;
+}
+
+.ngo-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 43px;
+  padding: 11px 18px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: #61776a;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.ngo-tabs button.active {
+  border-color: #d3ebda;
+  background: #fff;
+  color: var(--ngo-green-800);
+  box-shadow: 0 3px 9px rgba(23, 84, 56, 0.07);
+}
+
+.ngo-tabs button:hover:not(.active) {
+  color: var(--ngo-green-800);
+}
+
+.ngo-issue-list {
+  display: grid;
+  gap: 17px;
+}
+
+.ngo-issue-card {
+  min-width: 0;
+  padding: clamp(18px, 3vw, 25px);
+  border: 1px solid var(--ngo-border);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 4px 18px rgba(23, 84, 56, 0.04);
+  transition: border-color 0.2s ease, transform 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.ngo-issue-card:hover {
+  transform: translateY(-2px);
+  border-color: #b8dfc5;
+  box-shadow: 0 10px 24px rgba(23, 84, 56, 0.075);
+}
+
+.ngo-issue-top,
+.ngo-issue-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ngo-category {
+  display: inline-flex;
+  align-items: center;
+  max-width: 75%;
+  padding: 6px 10px;
+  border: 1px solid #d5eddd;
+  border-radius: 8px;
+  background: #effaf2;
+  color: var(--ngo-green-800);
+  font-size: 11px;
+  font-weight: 850;
+  overflow-wrap: anywhere;
+}
+
+.ngo-severity {
+  padding: 5px 10px;
+  border: 1px solid #f1dda7;
+  border-radius: 30px;
+  background: #fff5d9;
+  color: #885c06;
+  font-size: 10px;
+  font-weight: 850;
+  white-space: nowrap;
+}
+
+.ngo-severity-critical,
+.ngo-severity-high {
+  border-color: #f4c9c9;
+  background: #ffebeb;
+  color: #a52b34;
+}
+
+.ngo-severity-low {
+  border-color: #c9ead4;
+  background: #e6f8ec;
+  color: #187146;
+}
+
+.ngo-issue-card h3 {
+  margin: 15px 0 8px;
+  color: var(--ngo-green-950);
+  font-size: 19px;
+  font-weight: 850;
+  letter-spacing: -0.3px;
+  overflow-wrap: anywhere;
+}
+
+.ngo-issue-card > p {
+  margin: 0;
+  color: #6d8073;
+  font-size: 13px;
+  line-height: 1.8;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.ngo-issue-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 11px 19px;
+  margin: 19px 0;
+  color: #718477;
+  font-size: 11px;
+}
+
+.ngo-issue-meta span {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ngo-issue-meta svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--ngo-green-600);
+}
+
+.ngo-issue-footer {
+  padding-top: 16px;
+  border-top: 1px solid #eaf2ec;
+  color: #63796a;
+  font-size: 12px;
+}
+
+.ngo-issue-footer > span {
+  overflow-wrap: anywhere;
+}
+
+.ngo-message {
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.ngo-error {
+  border-color: #f1c9c9;
+  background: #fff0f0;
+  color: #a32630;
+}
+
+.ngo-success {
+  border-color: #c3e8ce;
+  background: #e9f9ee;
+  color: #17683e;
+}
+
+.ngo-empty {
+  padding: clamp(30px, 6vw, 55px) 22px;
+  border: 1px dashed #c9e4d1;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.82);
+  color: #718477;
+  text-align: center;
+}
+
+.ngo-empty > svg {
+  color: var(--ngo-green-600);
+}
+
+.ngo-empty h3 {
+  margin: 13px 0 7px;
+  color: var(--ngo-green-900);
+  font-size: 18px;
+}
+
+.ngo-empty p {
+  max-width: 480px;
+  margin: 0 auto;
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.ngo-approval-card {
+  max-width: 780px;
+  margin: 45px auto;
+  padding: clamp(24px, 5vw, 44px);
+  border: 1px solid var(--ngo-border);
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 12px 35px rgba(23, 84, 56, 0.07);
+  text-align: center;
+}
+
+.ngo-approval-card > svg {
+  color: var(--ngo-green-600);
+}
+
+.ngo-approval-card h2 {
+  margin: 15px 0 9px;
+  color: var(--ngo-green-950);
+  font-size: clamp(21px, 4vw, 28px);
+  letter-spacing: -0.5px;
+}
+
+.ngo-approval-card > p {
+  max-width: 600px;
+  margin: 0 auto;
+  color: #718477;
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.ngo-registration-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 28px;
+  text-align: left;
+}
+
+.ngo-registration-summary > div {
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid #deeee3;
+  border-radius: 12px;
+  background: #f3faf5;
+}
+
+.ngo-registration-summary span,
+.ngo-registration-summary strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.ngo-registration-summary span {
+  margin-bottom: 7px;
+  color: #758a7b;
+  font-size: 11px;
+}
+
+.ngo-registration-summary strong {
+  color: var(--ngo-green-900);
+  font-size: 13px;
+}
+
+@media (max-width: 760px) {
+  .ngo-header {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 16px 4%;
+  }
+
+  .ngo-header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .ngo-main {
+    width: 92%;
+    margin-top: 22px;
+  }
+
+  .ngo-welcome {
+    align-items: flex-start;
+    flex-direction: column;
+    border-radius: 18px;
+  }
+
+  .ngo-stat-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .ngo-stat-card {
+    padding: 19px;
+  }
+
+  .ngo-stat-card > strong {
+    font-size: 30px;
+  }
+
+  .ngo-registration-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .ngo-tabs button {
+    flex: 1;
+    padding: 11px 8px;
+    font-size: 12px;
+  }
+
+  .ngo-issue-footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .ngo-issue-footer .ngo-button {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ngo-dashboard *,
+  .ngo-dashboard *::before,
+  .ngo-dashboard *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

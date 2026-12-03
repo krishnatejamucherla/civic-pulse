@@ -1,4 +1,5 @@
 import DepartmentDashboard from './DepartmentDashboard';
+import NgoDashboard from './NgoDashboard';
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import L from 'leaflet';
@@ -110,12 +111,23 @@ const [notificationsLoading, setNotificationsLoading] = useState(false);
     return savedUser ? JSON.parse(savedUser) : null;
   });
 
-  const [authMode, setAuthMode] = useState('login');
+const [authMode, setAuthMode] = useState(() =>
+  window.location.pathname === '/reset-password'
+    ? 'reset-password'
+    : 'login'
+);
 
+const [resetPasswordData, setResetPasswordData] = useState({
+  newPassword: '',
+  confirmPassword: '',
+});
   const [authData, setAuthData] = useState({
     name: '',
     email: '',
     password: '',
+    organizationName: '',
+    serviceAreas: '',
+    supportedCategories: '',
   });
 
   const [authLoading, setAuthLoading] = useState(false);
@@ -342,41 +354,143 @@ const handleAuthChange = (e) => {
   });
 };
 
-const handleAuthSubmit = async (e) => {
+
+const handleForgotPassword = async (e) => {
   e.preventDefault();
   setAuthLoading(true);
 
   try {
-    const endpoint =
-  authMode === 'login'
-    ? `${API_BASE}/api/auth/login`
-    : `${API_BASE}/api/auth/register`;
+    const res = await axios.post(
+      `${API_BASE}/api/auth/forgot-password`,
+      { email: authData.email.trim() }
+    );
 
-    const payload =
-      authMode === 'login'
+    alert(res.data.message);
+    setAuthMode('login');
+  } catch (err) {
+    alert(
+      err.response?.data?.error ||
+      'Could not process your request. Please try again.'
+    );
+  } finally {
+    setAuthLoading(false);
+  }
+};
+
+const handleResetPassword = async (e) => {
+  e.preventDefault();
+
+  if (resetPasswordData.newPassword.length < 8) {
+    alert('Password must be at least 8 characters long.');
+    return;
+  }
+
+  if (
+    resetPasswordData.newPassword !==
+    resetPasswordData.confirmPassword
+  ) {
+    alert('Passwords do not match.');
+    return;
+  }
+
+  const resetToken = new URLSearchParams(
+    window.location.search
+  ).get('token');
+
+  if (!resetToken) {
+    alert('Invalid reset link. Please request a new one.');
+    return;
+  }
+
+  setAuthLoading(true);
+
+  try {
+    const res = await axios.post(
+      `${API_BASE}/api/auth/reset-password`,
+      {
+        token: resetToken,
+        newPassword: resetPasswordData.newPassword,
+      }
+    );
+
+    alert(res.data.message);
+
+    setResetPasswordData({
+      newPassword: '',
+      confirmPassword: '',
+    });
+
+    window.history.replaceState({}, document.title, '/');
+    setAuthMode('login');
+  } catch (err) {
+    alert(
+      err.response?.data?.error ||
+      'Password reset failed. Please try again.'
+    );
+  } finally {
+    setAuthLoading(false);
+  }
+};
+
+
+const handleAuthSubmit = async (e) => {
+  e.preventDefault();
+  setAuthLoading(true);
+
+  const isLogin = authMode === 'login';
+  const isNgoRegistration = authMode === 'ngo-register';
+
+  try {
+    const endpoint = isLogin
+      ? `${API_BASE}/api/auth/login`
+      : isNgoRegistration
+        ? `${API_BASE}/api/auth/ngo/register`
+        : `${API_BASE}/api/auth/register`;
+
+    const payload = isLogin
+      ? {
+          email: authData.email,
+          password: authData.password,
+        }
+      : isNgoRegistration
         ? {
-            email: authData.email,
+            name: authData.name.trim(),
+            email: authData.email.trim(),
             password: authData.password,
+            organizationName: authData.organizationName.trim(),
+            serviceAreas: authData.serviceAreas
+              .split(',')
+              .map((item) => item.trim())
+              .filter(Boolean),
+            supportedCategories: authData.supportedCategories
+              .split(',')
+              .map((item) => item.trim())
+              .filter(Boolean),
           }
         : {
-            name: authData.name,
-            email: authData.email,
+            name: authData.name.trim(),
+            email: authData.email.trim(),
             password: authData.password,
           };
 
     const res = await axios.post(endpoint, payload);
 
-    if (authMode === 'register') {
-      alert('Registration successful. Please login.');
+    if (!isLogin) {
+      alert(
+        isNgoRegistration
+          ? 'NGO application submitted. You can log in after registration, but dashboard access requires admin approval.'
+          : 'Registration successful. Please login.'
+      );
 
       setAuthMode('login');
-
       setAuthData({
         name: '',
         email: authData.email,
         password: '',
+        organizationName: '',
+        serviceAreas: '',
+        supportedCategories: '',
       });
-
       return;
     }
 
@@ -392,16 +506,15 @@ const handleAuthSubmit = async (e) => {
       name: '',
       email: '',
       password: '',
+      organizationName: '',
+      serviceAreas: '',
+      supportedCategories: '',
     });
 
     alert('Login successful!');
   } catch (err) {
     console.error('Authentication error:', err);
-
-    alert(
-      err.response?.data?.error ||
-        'Authentication failed.'
-    );
+    alert(err.response?.data?.error || 'Authentication failed.');
   } finally {
     setAuthLoading(false);
   }
@@ -804,6 +917,16 @@ const handleUpvote = async (id) => {
         'resolved'
     ).length;
 
+      if (user?.role === 'ngo') {
+  return (
+    <NgoDashboard
+      token={token}
+      user={user}
+      onLogout={handleLogout}
+    />
+  );
+}
+
       if (user && ['department', 'admin'].includes(user.role)) {
   return (
     <DepartmentDashboard
@@ -1020,7 +1143,8 @@ const handleUpvote = async (id) => {
           PAGE HEADER
       ========================================== */}
 
-      {!user && (
+
+{!user && (
   <section
     className="grid-panel"
     style={{ margin: '25px 5% 0' }}
@@ -1028,103 +1152,326 @@ const handleUpvote = async (id) => {
     <div className="panel-header">
       <div>
         <h2 className="panel-heading">
-          {authMode === 'login'
-            ? 'Citizen Login'
-            : 'Citizen Registration'}
+          {authMode === 'forgot-password'
+            ? 'Forgot Password'
+            : authMode === 'reset-password'
+              ? 'Create New Password'
+              : authMode === 'login'
+                ? 'Account Login'
+                : authMode === 'ngo-register'
+                  ? 'NGO Registration'
+                  : 'Citizen Registration'}
         </h2>
 
         <p className="panel-subheading">
-          {authMode === 'login'
-            ? 'Login to report and track civic issues.'
-            : 'Create your citizen account to report issues.'}
+          {authMode === 'forgot-password'
+            ? 'Enter your registered email to receive a password reset link.'
+            : authMode === 'reset-password'
+              ? 'Choose a new password for your CivicPulse account.'
+              : authMode === 'login'
+                ? 'Login to report, track, or manage civic issues.'
+                : authMode === 'ngo-register'
+                  ? 'Register your organization to help with civic issues. Admin approval is required.'
+                  : 'Create your citizen account to report issues.'}
         </p>
       </div>
     </div>
 
-    <form
-      onSubmit={handleAuthSubmit}
-      className="incident-form"
-    >
-      {authMode === 'register' && (
+    {/* FORGOT PASSWORD FORM */}
+    {authMode === 'forgot-password' ? (
+      <form onSubmit={handleForgotPassword} className="incident-form">
         <div className="form-field-group">
           <label className="field-label">
-            Name <span>*</span>
+            Registered Email <span>*</span>
           </label>
 
           <input
             className="text-control"
-            type="text"
-            name="name"
-            placeholder="Enter your name"
-            value={authData.name}
+            type="email"
+            placeholder="Enter your registered email"
+            value={authData.email}
+            onChange={handleAuthChange}
+            name="email"
+            required
+          />
+        </div>
+
+        <button
+          type="submit"
+          className="btn-report-submit"
+          disabled={authLoading}
+        >
+          {authLoading ? 'Please wait...' : 'Send Reset Link'}
+        </button>
+
+        <p className="submit-note">
+          Remember your password?{' '}
+          <button
+            type="button"
+            className="auth-mode-link"
+            onClick={() => setAuthMode('login')}
+          >
+            Back to Login
+          </button>
+        </p>
+      </form>
+
+    ) : authMode === 'reset-password' ? (
+
+      /* RESET PASSWORD FORM */
+      <form onSubmit={handleResetPassword} className="incident-form">
+        <div className="form-field-group">
+          <label className="field-label">
+            New Password <span>*</span>
+          </label>
+
+          <input
+            className="text-control"
+            type="password"
+            placeholder="Enter new password"
+            autoComplete="new-password"
+            minLength={8}
+            value={resetPasswordData.newPassword}
+            onChange={(e) =>
+              setResetPasswordData({
+                ...resetPasswordData,
+                newPassword: e.target.value,
+              })
+            }
+            required
+          />
+        </div>
+
+        <div className="form-field-group">
+          <label className="field-label">
+            Confirm New Password <span>*</span>
+          </label>
+
+          <input
+            className="text-control"
+            type="password"
+            placeholder="Confirm new password"
+            autoComplete="new-password"
+            minLength={8}
+            value={resetPasswordData.confirmPassword}
+            onChange={(e) =>
+              setResetPasswordData({
+                ...resetPasswordData,
+                confirmPassword: e.target.value,
+              })
+            }
+            required
+          />
+        </div>
+
+        <button
+          type="submit"
+          className="btn-report-submit"
+          disabled={authLoading}
+        >
+          {authLoading ? 'Please wait...' : 'Reset Password'}
+        </button>
+
+        <p className="submit-note">
+          <button
+            type="button"
+            className="auth-mode-link"
+            onClick={() => setAuthMode('login')}
+          >
+            Back to Login
+          </button>
+        </p>
+      </form>
+
+    ) : (
+
+      /* EXISTING LOGIN AND REGISTRATION FORM */
+      <form onSubmit={handleAuthSubmit} className="incident-form">
+
+        {authMode !== 'login' && (
+          <div className="form-field-group">
+            <label className="field-label">
+              Contact Person Name <span>*</span>
+            </label>
+
+            <input
+              className="text-control"
+              type="text"
+              name="name"
+              placeholder="Enter your name"
+              value={authData.name}
+              onChange={handleAuthChange}
+              required
+            />
+          </div>
+        )}
+
+        {authMode === 'ngo-register' && (
+          <>
+            <div className="form-field-group">
+              <label className="field-label">
+                Organization Name <span>*</span>
+              </label>
+
+              <input
+                className="text-control"
+                type="text"
+                name="organizationName"
+                placeholder="Enter registered organization name"
+                value={authData.organizationName}
+                onChange={handleAuthChange}
+                required
+              />
+            </div>
+
+            <div className="form-field-group">
+              <label className="field-label">
+                Service Areas <span>*</span>
+              </label>
+
+              <input
+                className="text-control"
+                type="text"
+                name="serviceAreas"
+                placeholder="Basar, Nirmal"
+                value={authData.serviceAreas}
+                onChange={handleAuthChange}
+                required
+              />
+
+              <p className="submit-note">
+                Enter comma-separated area or address terms.
+              </p>
+            </div>
+
+            <div className="form-field-group">
+              <label className="field-label">
+                Supported Categories <span>*</span>
+              </label>
+
+              <input
+                className="text-control"
+                type="text"
+                name="supportedCategories"
+                placeholder="Garbage Overflow, Road Damage / Potholes"
+                value={authData.supportedCategories}
+                onChange={handleAuthChange}
+                required
+              />
+
+              <p className="submit-note">
+                Use exact category names, separated by commas:
+                Road Damage / Potholes, Streetlight Fault,
+                Garbage Overflow, Water Supply Issue.
+              </p>
+            </div>
+          </>
+        )}
+
+        <div className="form-field-group">
+          <label className="field-label">
+            Email <span>*</span>
+          </label>
+
+          <input
+            className="text-control"
+            type="email"
+            name="email"
+            placeholder="Enter your email"
+            value={authData.email}
             onChange={handleAuthChange}
             required
           />
         </div>
-      )}
 
-      <div className="form-field-group">
-        <label className="field-label">
-          Email <span>*</span>
-        </label>
+        <div className="form-field-group">
+          <label className="field-label">
+            Password <span>*</span>
+          </label>
 
-        <input
-          className="text-control"
-          type="email"
-          name="email"
-          placeholder="Enter your email"
-          value={authData.email}
-          onChange={handleAuthChange}
-          required
-        />
-      </div>
+          <input
+            className="text-control"
+            type="password"
+            name="password"
+            placeholder={
+              authMode === 'ngo-register'
+                ? 'At least 8 characters'
+                : 'Enter your password'
+            }
+            value={authData.password}
+            onChange={handleAuthChange}
+            minLength={authMode === 'ngo-register' ? 8 : undefined}
+            required
+          />
+        </div>
 
-      <div className="form-field-group">
-        <label className="field-label">
-          Password <span>*</span>
-        </label>
+        {authMode === 'login' && (
+          <p className="submit-note" style={{ textAlign: 'right' }}>
+            <button
+              type="button"
+              className="auth-mode-link"
+              onClick={() => setAuthMode('forgot-password')}
+            >
+              Forgot Password?
+            </button>
+          </p>
+        )}
 
-        <input
-          className="text-control"
-          type="password"
-          name="password"
-          placeholder="Enter your password"
-          value={authData.password}
-          onChange={handleAuthChange}
-          required
-        />
-      </div>
+        <button
+          type="submit"
+          className="btn-report-submit"
+          disabled={authLoading}
+        >
+          {authLoading
+            ? 'Please wait...'
+            : authMode === 'login'
+              ? 'Login'
+              : authMode === 'ngo-register'
+                ? 'Submit NGO Application'
+                : 'Create Account'}
+        </button>
 
-      <button
-        type="submit"
-        className="btn-report-submit"
-        disabled={authLoading}
-      >
-        {authLoading
-          ? 'Please wait...'
-          : authMode === 'login'
-            ? 'Login'
-            : 'Create Account'}
-      </button>
+        {authMode === 'login' ? (
+          <>
+            <p className="submit-note">
+              New citizen?{' '}
+              <button
+                type="button"
+                className="auth-mode-link"
+                onClick={() => setAuthMode('register')}
+              >
+                Create an account
+              </button>
+            </p>
 
-      <p
-        className="submit-note"
-        style={{ cursor: 'pointer' }}
-        onClick={() =>
-          setAuthMode(
-            authMode === 'login'
-              ? 'register'
-              : 'login'
-          )
-        }
-      >
-        {authMode === 'login'
-          ? 'New citizen? Create an account'
-          : 'Already registered? Login'}
-      </p>
-    </form>
+            <p className="submit-note">
+              Represent an NGO?{' '}
+              <button
+                type="button"
+                className="auth-mode-link"
+                onClick={() => setAuthMode('ngo-register')}
+              >
+                Register your organization
+              </button>
+            </p>
+          </>
+        ) : (
+          <p className="submit-note">
+            Already registered?{' '}
+            <button
+              type="button"
+              className="auth-mode-link"
+              onClick={() => setAuthMode('login')}
+            >
+              Login
+            </button>
+          </p>
+        )}
+      </form>
+    )}
   </section>
 )}
+
 
       <section className="page-intro">
 
