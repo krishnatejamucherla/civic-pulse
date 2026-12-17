@@ -122,13 +122,12 @@ const [resetPasswordData, setResetPasswordData] = useState({
   confirmPassword: '',
 });
   const [authData, setAuthData] = useState({
-    name: '',
-    email: '',
-    password: '',
-    organizationName: '',
-    serviceAreas: '',
-    supportedCategories: '',
-  });
+  name: '',
+  email: '',
+  password: '',
+  organizationName: '',
+  city: '',
+});
 
   const [authLoading, setAuthLoading] = useState(false);
 
@@ -138,6 +137,7 @@ const [resetPasswordData, setResetPasswordData] = useState({
   severity: 'Medium',
   description: '',
   address: '',
+  city: '',
 });
   // The location selected for the incident.
   // Format for Leaflet: [latitude, longitude]
@@ -160,7 +160,7 @@ const locationRequestRef = useRef(false);
     useState(false);
 
   const fileInputRef = useRef(null);
-
+  const cameraInputRef = useRef(null);
   /* -------------------------------------------------
      Fetch issues from MongoDB
   -------------------------------------------------- */
@@ -301,11 +301,8 @@ const markAllNotificationsAsRead = async () => {
      Initial loading
   -------------------------------------------------- */
   useEffect(() => {
-    fetchIssues();
-
-    // Automatically request browser location
-    getCurrentLocation();
-  }, []);
+  fetchIssues();
+}, []);
   useEffect(() => {
   if (!token) {
     setNotifications([]);
@@ -454,19 +451,12 @@ const handleAuthSubmit = async (e) => {
         }
       : isNgoRegistration
         ? {
-            name: authData.name.trim(),
-            email: authData.email.trim(),
-            password: authData.password,
-            organizationName: authData.organizationName.trim(),
-            serviceAreas: authData.serviceAreas
-              .split(',')
-              .map((item) => item.trim())
-              .filter(Boolean),
-            supportedCategories: authData.supportedCategories
-              .split(',')
-              .map((item) => item.trim())
-              .filter(Boolean),
-          }
+  name: authData.name.trim(),
+  email: authData.email.trim(),
+  password: authData.password,
+  organizationName: authData.organizationName.trim(),
+  city: authData.city.trim(),
+}
         : {
             name: authData.name.trim(),
             email: authData.email.trim(),
@@ -487,9 +477,8 @@ const handleAuthSubmit = async (e) => {
         name: '',
         email: authData.email,
         password: '',
-        organizationName: '',
-        serviceAreas: '',
-        supportedCategories: '',
+       organizationName: '',
+city: '',
       });
       return;
     }
@@ -502,14 +491,13 @@ const handleAuthSubmit = async (e) => {
     setToken(token);
     setUser(user);
 
-    setAuthData({
-      name: '',
-      email: '',
-      password: '',
-      organizationName: '',
-      serviceAreas: '',
-      supportedCategories: '',
-    });
+   setAuthData({
+  name: '',
+  email: '',
+  password: '',
+  organizationName: '',
+  city: '',
+});
 
     alert('Login successful!');
   } catch (err) {
@@ -796,6 +784,7 @@ const handleLocationSelect = async (location) => {
         formData.address
       );
 
+      data.append('city', formData.city.trim());
       // Send coordinates to backend
       data.append(
         'latitude',
@@ -829,12 +818,13 @@ setVerificationIssueId(response.data._id);
 
       // Reset form
      setFormData({
-      title: '',
-      category: 'Road Damage / Potholes',
-      severity: 'Medium',
-      description: '',
-      address: '',
-    });
+  title: '',
+  category: 'Road Damage / Potholes',
+  severity: 'Medium',
+  description: '',
+  address: '',
+  city: '',
+});
 
       setSelectedFile(null);
       setFilePreview(null);
@@ -1306,67 +1296,41 @@ const handleUpvote = async (id) => {
           </div>
         )}
 
-        {authMode === 'ngo-register' && (
-          <>
-            <div className="form-field-group">
-              <label className="field-label">
-                Organization Name <span>*</span>
-              </label>
+       {authMode === 'ngo-register' && (
+  <>
+    <div className="form-field-group">
+      <label className="field-label">
+        Organization Name <span>*</span>
+      </label>
 
-              <input
-                className="text-control"
-                type="text"
-                name="organizationName"
-                placeholder="Enter registered organization name"
-                value={authData.organizationName}
-                onChange={handleAuthChange}
-                required
-              />
-            </div>
+      <input
+        className="text-control"
+        type="text"
+        name="organizationName"
+        placeholder="Enter registered organization name"
+        value={authData.organizationName}
+        onChange={handleAuthChange}
+        required
+      />
+    </div>
 
-            <div className="form-field-group">
-              <label className="field-label">
-                Service Areas <span>*</span>
-              </label>
+    <div className="form-field-group">
+      <label className="field-label">
+        City <span>*</span>
+      </label>
 
-              <input
-                className="text-control"
-                type="text"
-                name="serviceAreas"
-                placeholder="Basar, Nirmal"
-                value={authData.serviceAreas}
-                onChange={handleAuthChange}
-                required
-              />
-
-              <p className="submit-note">
-                Enter comma-separated area or address terms.
-              </p>
-            </div>
-
-            <div className="form-field-group">
-              <label className="field-label">
-                Supported Categories <span>*</span>
-              </label>
-
-              <input
-                className="text-control"
-                type="text"
-                name="supportedCategories"
-                placeholder="Garbage Overflow, Road Damage / Potholes"
-                value={authData.supportedCategories}
-                onChange={handleAuthChange}
-                required
-              />
-
-              <p className="submit-note">
-                Use exact category names, separated by commas:
-                Road Damage / Potholes, Streetlight Fault,
-                Garbage Overflow, Water Supply Issue.
-              </p>
-            </div>
-          </>
-        )}
+      <input
+        className="text-control"
+        type="text"
+        name="city"
+        placeholder="Enter your city"
+        value={authData.city}
+        onChange={handleAuthChange}
+        required
+      />
+    </div>
+  </>
+)}
 
         <div className="form-field-group">
           <label className="field-label">
@@ -2092,70 +2056,115 @@ const handleUpvote = async (id) => {
               />
 
             </div>
+                  <div className="form-field-group">
+  <label className="field-label">
+    City <span>*</span>
+  </label>
 
+  <input
+    className="text-control"
+    type="text"
+    name="city"
+    placeholder="Enter your city"
+    value={formData.city}
+    onChange={handleChange}
+    required
+  />
+</div>
             {/* IMAGE */}
 
-            <div className="form-field-group">
+           
+{/* IMAGE */}
 
-              <label className="field-label">
-                Photographic Evidence
-              </label>
+<div className="form-field-group">
+  <label className="field-label">
+    Photographic Evidence
+  </label>
 
-              <input
-                type="file"
-                ref={fileInputRef}
-                className="hidden-file-input"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={handleFileChange}
-              />
+  {/* Gallery Upload */}
+  <input
+    type="file"
+    ref={fileInputRef}
+    className="hidden-file-input"
+    accept="image/jpeg,image/png,image/webp"
+    onChange={handleFileChange}
+  />
 
-              <div
-                className="dropzone-container"
-                onClick={() =>
-                  fileInputRef.current?.click()
-                }
-              >
+  {/* Camera Capture */}
+  <input
+    type="file"
+    ref={cameraInputRef}
+    className="hidden-file-input"
+    accept="image/*"
+    capture="environment"
+    onChange={handleFileChange}
+  />
 
-                {filePreview ? (
+  <div
+    style={{
+      display: 'flex',
+      gap: '12px',
+      flexWrap: 'wrap',
+      marginBottom: '15px',
+    }}
+  >
+    <button
+      type="button"
+      className="gps-button"
+      onClick={() => cameraInputRef.current?.click()}
+    >
+      <Camera size={16} />
+      Take Photo
+    </button>
 
-                  <div className="image-preview-wrapper">
+    <button
+      type="button"
+      className="gps-button"
+      onClick={() => fileInputRef.current?.click()}
+    >
+      <UploadCloud size={16} />
+      Upload Photo
+    </button>
+  </div>
 
-                    <img
-                      src={filePreview}
-                      alt="Selected incident"
-                      className="image-preview"
-                    />
+  {filePreview ? (
+    <div className="image-preview-wrapper">
+      <img
+        src={filePreview}
+        alt="Selected incident"
+        className="image-preview"
+      />
 
-                    <p className="dropzone-text">
-                      Click to change selected photo
-                    </p>
+      <p className="dropzone-text">
+        Photo selected successfully
+      </p>
 
-                  </div>
+      <button
+        type="button"
+        className="gps-button"
+        onClick={() => {
+          setSelectedFile(null);
+          setFilePreview(null);
+        }}
+      >
+        Remove Photo
+      </button>
+    </div>
+  ) : (
+    <div className="upload-content">
+      <Camera size={28} color="#94a3b8" />
 
-                ) : (
+      <p className="dropzone-text">
+        Capture a photo or upload existing evidence
+      </p>
 
-                  <div className="upload-content">
+      <span className="dropzone-sub">
+        JPEG, PNG or WebP up to 10MB
+      </span>
+    </div>
+  )}
+</div>
 
-                    <UploadCloud
-                      size={28}
-                      color="#94a3b8"
-                    />
-
-                    <p className="dropzone-text">
-                      Upload geotagged photographic proof
-                    </p>
-
-                    <span className="dropzone-sub">
-                      JPEG, PNG or WebP up to 10MB
-                    </span>
-
-                  </div>
-
-                )}
-
-              </div>
-
-            </div>
 
             {/* AI */}
 

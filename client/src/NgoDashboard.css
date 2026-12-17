@@ -639,3 +639,153 @@
     animation-duration: 0.01ms !important;
   }
 }
+
+.ngo-services-card {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  padding: 24px;
+  margin: 24px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.ngo-services-card h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  color: #1f2937;
+}
+
+.ngo-services-card p {
+  margin: 0;
+  color: #6b7280;
+  line-height: 1.6;
+}
+
+.ngo-services-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.ngo-service-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.ngo-service-option:hover {
+  border-color: #2563eb;
+  background: #f8fafc;
+}
+
+.ngo-service-option input {
+  width: 17px;
+  height: 17px;
+  accent-color: #2563eb;
+  cursor: pointer;
+}
+
+.ngo-service-option span {
+  color: #374151;
+  font-size: 14px;
+}
+
+.ngo-services-card button {
+  align-self: flex-start;
+}
+
+@media (max-width: 600px) {
+  .ngo-services-card {
+    padding: 16px;
+  }
+
+  .ngo-services-card button {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+.ngo-service-location {
+  border-bottom: 1px solid #e5e7eb;
+  padding-bottom: 20px;
+}
+
+.ngo-service-location h3 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  color: #1f2937;
+}
+
+.ngo-service-location p {
+  margin-bottom: 14px;
+  color: #6b7280;
+}
+
+.ngo-location-form {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ngo-location-form input {
+  flex: 1;
+  min-width: 200px;
+  padding: 12px 14px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 14px;
+  outline: none;
+}
+
+.ngo-location-form input:focus {
+  border-color: #2563eb;
+}
+
+@media (max-width: 600px) {
+  .ngo-location-form {
+    flex-direction: column;
+  }
+
+  .ngo-location-form input {
+    width: 100%;
+    box-sizing: border-box;
+  }
+}
+
+
+.ngo-saved-service-area {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 16px;
+}
+
+.ngo-saved-service-area h3 {
+  margin: 0 0 12px;
+  color: #1f2937;
+}
+
+.ngo-saved-service-area p {
+  margin: 8px 0;
+}
+
+.ngo-saved-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ngo-saved-categories span {
+  background: #dbeafe;
+  color: #1d4ed8;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 13px;
+}
