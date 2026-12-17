@@ -836,18 +836,35 @@ setVerificationIssueId(response.data._id);
       // Reload MongoDB issues
       fetchIssues();
 
-    } catch (err) {
-      console.error(
-        'Submission error:',
-        err
-      );
+    } 
+ catch (err) {
+  console.error('Submission error:', err);
 
-      alert(
-        'Could not submit report. Check backend server.'
-      );
-    } finally {
-      setLoading(false);
-    }
+  if (
+    err.response?.status === 409 &&
+    err.response?.data?.duplicate
+  ) {
+    const existingIssue = err.response.data.existingIssue;
+
+    alert(
+      `⚠️ Duplicate Complaint Detected!\n\n` +
+      `An issue has already been reported within 5 meters.\n\n` +
+      `Complaint ID: ${existingIssue.id}\n` +
+      `Title: ${existingIssue.title}\n` +
+      `Category: ${existingIssue.category}\n` +
+      `Status: ${existingIssue.status}\n\n` +
+      `Please check the existing complaint instead.`
+    );
+  } else {
+    alert(
+      err.response?.data?.error ||
+      'Could not submit report. Check backend server.'
+    );
+  }
+} finally {
+  setLoading(false);
+}
+
   };
 
   /* -------------------------------------------------
@@ -1136,8 +1153,7 @@ const handleUpvote = async (id) => {
 
 {!user && (
   <section
-    className="grid-panel"
-    style={{ margin: '25px 5% 0' }}
+className="grid-panel auth-layout-panel"    style={{ margin: '25px 5% 0' }}
   >
     <div className="panel-header">
       <div>
@@ -1431,8 +1447,44 @@ const handleUpvote = async (id) => {
             </button>
           </p>
         )}
-      </form>
+           </form>
     )}
+
+    {/* RIGHT SIDE: CIVICPULSE WELCOME PANEL */}
+    <div className="auth-side-panel">
+      <div className="auth-side-content">
+        <div className="auth-side-icon">
+          <ShieldCheck size={34} />
+        </div>
+
+        <span className="auth-side-tag">
+          SMART CITY · BETTER COMMUNITY
+        </span>
+
+        <h2>
+          Together, let's make
+          <span> our city better.</span>
+        </h2>
+
+        <p>
+          CivicPulse connects citizens, government departments,
+          and NGOs to report civic issues, track progress,
+          and build cleaner, safer communities.
+        </p>
+
+        <div className="auth-feature-list">
+          <div>✓ Report civic issues with precise locations</div>
+          <div>✓ Track complaints in real time</div>
+          <div>✓ Support transparent issue resolution</div>
+        </div>
+
+        <div className="auth-side-bottom">
+          <MapPin size={18} />
+          <span>Every report brings change closer.</span>
+        </div>
+      </div>
+    </div>
+
   </section>
 )}
 
