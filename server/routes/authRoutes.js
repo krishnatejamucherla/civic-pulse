@@ -58,6 +58,7 @@ router.post('/register', async (req, res) => {
 
 // POST /api/auth/ngo/register
 // NGO accounts require administrator approval before accessing NGO features.
+// POST /api/auth/ngo/register
 router.post('/ngo/register', async (req, res) => {
   try {
     const {
@@ -65,8 +66,7 @@ router.post('/ngo/register', async (req, res) => {
       email,
       password,
       organizationName,
-      serviceAreas,
-      supportedCategories,
+      city,
     } = req.body;
 
     if (
@@ -74,13 +74,10 @@ router.post('/ngo/register', async (req, res) => {
       !email?.trim() ||
       !password ||
       !organizationName?.trim() ||
-      !Array.isArray(serviceAreas) ||
-      serviceAreas.filter((area) => typeof area === 'string' && area.trim()).length === 0 ||
-      !Array.isArray(supportedCategories) ||
-      supportedCategories.filter((category) => typeof category === 'string' && category.trim()).length === 0
+      !city?.trim()
     ) {
       return res.status(400).json({
-        error: 'Name, email, password, organization name, at least one service area, and at least one supported category are required.',
+        error: 'Name, email, password, organization name and city are required.',
       });
     }
 
@@ -91,27 +88,16 @@ router.post('/ngo/register', async (req, res) => {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
-    const existingUser = await User.findOne({ email: normalizedEmail });
+
+    const existingUser = await User.findOne({
+      email: normalizedEmail,
+    });
 
     if (existingUser) {
       return res.status(409).json({
         error: 'Email already registered',
       });
     }
-
-    const cleanAreas = [...new Set(
-      serviceAreas
-        .filter((area) => typeof area === 'string')
-        .map((area) => area.trim())
-        .filter(Boolean)
-    )];
-
-    const cleanCategories = [...new Set(
-      supportedCategories
-        .filter((category) => typeof category === 'string')
-        .map((category) => category.trim())
-        .filter(Boolean)
-    )];
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
@@ -121,8 +107,7 @@ router.post('/ngo/register', async (req, res) => {
       password: hashedPassword,
       role: 'ngo',
       organizationName: organizationName.trim(),
-      serviceAreas: cleanAreas,
-      supportedCategories: cleanCategories,
+      city: city.trim(),
       ngoApprovalStatus: 'Pending Approval',
     }).save();
 
@@ -134,17 +119,19 @@ router.post('/ngo/register', async (req, res) => {
         email: ngo.email,
         role: ngo.role,
         organizationName: ngo.organizationName,
-        serviceAreas: ngo.serviceAreas,
-        supportedCategories: ngo.supportedCategories,
+        city: ngo.city,
         ngoApprovalStatus: ngo.ngoApprovalStatus,
       },
     });
   } catch (error) {
     if (error.code === 11000) {
-      return res.status(409).json({ error: 'Email already registered' });
+      return res.status(409).json({
+        error: 'Email already registered',
+      });
     }
 
     console.error('NGO registration error:', error.message);
+
     return res.status(500).json({
       error: 'Could not submit NGO registration. Please try again.',
     });

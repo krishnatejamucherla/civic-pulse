@@ -1,4 +1,5 @@
 import DepartmentDashboard from './DepartmentDashboard';
+import HeroTitle from './HeroTitle';
 import NgoDashboard from './NgoDashboard';
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
@@ -101,6 +102,8 @@ const [unreadCount, setUnreadCount] = useState(0);
 const [showNotifications, setShowNotifications] = useState(false);
 const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [verificationIssueId, setVerificationIssueId] = useState(null);
+  
+  const [verificationProgress, setVerificationProgress] = useState(0);
   // Authentication
   const [token, setToken] = useState(
     localStorage.getItem('civicpulse_token')
@@ -158,7 +161,7 @@ const locationRequestRef = useRef(false);
 
   const [loading, setLoading] =
     useState(false);
-
+const [duplicateIssue, setDuplicateIssue] = useState(null);
   const fileInputRef = useRef(null);
   const cameraInputRef = useRef(null);
   /* -------------------------------------------------
@@ -340,6 +343,36 @@ const markAllNotificationsAsRead = async () => {
   return () => clearInterval(timer);
 }, [verificationIssueId, issues]);
 
+useEffect(() => {
+  if (!verificationIssueId) return;
+
+  const verifiedIssue = issues.find(
+    (item) => item._id === verificationIssueId
+  );
+
+  if (
+    verifiedIssue &&
+    verifiedIssue.imageVerificationStatus !== 'Pending Verification'
+  ) {
+    setVerificationProgress(100);
+
+    const timer = setTimeout(() => {
+      setVerificationIssueId(null);
+      setVerificationProgress(0);
+    }, 2500);
+
+    return () => clearTimeout(timer);
+  }
+
+  const timer = setInterval(() => {
+    setVerificationProgress((previous) =>
+      Math.min(previous + 1, 95)
+    );
+  }, 700);
+
+  return () => clearInterval(timer);
+}, [verificationIssueId, issues]);
+
   /* -------------------------------------------------
      Form input
   -------------------------------------------------- */
@@ -491,15 +524,15 @@ city: '',
     setToken(token);
     setUser(user);
 
-   setAuthData({
-  name: '',
-  email: '',
-  password: '',
-  organizationName: '',
-  city: '',
-});
+      setAuthData({
+      name: '',
+      email: '',
+      password: '',
+      organizationName: '',
+      city: '',
+    });
 
-    alert('Login successful!');
+    window.scrollTo({ top: 0 });
   } catch (err) {
     console.error('Authentication error:', err);
     alert(err.response?.data?.error || 'Authentication failed.');
@@ -515,11 +548,13 @@ const handleLogout = () => {
   setToken(null);
   setUser(null);
 
-      setNotifications([]);
+       setNotifications([]);
   setUnreadCount(0);
   setShowNotifications(false);
+  setShowMyReports(false);
+  setAuthMode('login');
 
-  alert('Logged out successfully.');
+  window.scrollTo({ top: 0 });
 };
 
 
@@ -814,8 +849,8 @@ const handleLocationSelect = async (location) => {
   }
 );
 
+setVerificationProgress(0);
 setVerificationIssueId(response.data._id);
-
       // Reset form
      setFormData({
   title: '',
@@ -840,27 +875,19 @@ setVerificationIssueId(response.data._id);
  catch (err) {
   console.error('Submission error:', err);
 
-  if (
-    err.response?.status === 409 &&
-    err.response?.data?.duplicate
-  ) {
-    const existingIssue = err.response.data.existingIssue;
+  
+if (
+  err.response?.status === 409 &&
+  err.response?.data?.duplicate
+) {
+  setDuplicateIssue(err.response.data.existingIssue);
+} else {
+  alert(
+    err.response?.data?.error ||
+    'Could not submit report. Check backend server.'
+  );
+}
 
-    alert(
-      `⚠️ Duplicate Complaint Detected!\n\n` +
-      `An issue has already been reported within 5 meters.\n\n` +
-      `Complaint ID: ${existingIssue.id}\n` +
-      `Title: ${existingIssue.title}\n` +
-      `Category: ${existingIssue.category}\n` +
-      `Status: ${existingIssue.status}\n\n` +
-      `Please check the existing complaint instead.`
-    );
-  } else {
-    alert(
-      err.response?.data?.error ||
-      'Could not submit report. Check backend server.'
-    );
-  }
 } finally {
   setLoading(false);
 }
@@ -1759,15 +1786,65 @@ className="grid-panel auth-layout-panel"    style={{ margin: '25px 5% 0' }}
                         </div>
                       )}
 
-                      {issue.imageVerificationStatus && (
-                        <p>
-                          <strong>Image verification:</strong>{' '}
-                          {issue.imageVerificationStatus}
-                          {issue.imageVerificationReason
-                            ? ` — ${issue.imageVerificationReason}`
-                            : ''}
-                        </p>
-                      )}
+                     
+{issue.imageVerificationStatus && (
+  <div
+    style={{
+      marginTop: '14px',
+      padding: '14px',
+      borderRadius: '10px',
+      background:
+        issue.imageVerificationStatus === 'Mismatch'
+          ? '#FEE2E2'
+          : issue.imageVerificationStatus === 'Likely Relevant'
+          ? '#DCFCE7'
+          : issue.imageVerificationStatus === 'Needs Review'
+          ? '#FEF3C7'
+          : '#DBEAFE',
+      border: `1px solid ${
+        issue.imageVerificationStatus === 'Mismatch'
+          ? '#DC2626'
+          : issue.imageVerificationStatus === 'Likely Relevant'
+          ? '#16A34A'
+          : issue.imageVerificationStatus === 'Needs Review'
+          ? '#D97706'
+          : '#2563EB'
+      }`,
+    }}
+  >
+    <strong
+      style={{
+        fontSize: '16px',
+        color:
+          issue.imageVerificationStatus === 'Mismatch'
+            ? '#B91C1C'
+            : issue.imageVerificationStatus === 'Likely Relevant'
+            ? '#166534'
+            : issue.imageVerificationStatus === 'Needs Review'
+            ? '#92400E'
+            : '#1D4ED8',
+      }}
+    >
+      {issue.imageVerificationStatus === 'Mismatch'
+        ? '❌ MISMATCH — REPORT REJECTED'
+        : issue.imageVerificationStatus === 'Likely Relevant'
+        ? '✅ RELEVANT — VERIFIED'
+        : issue.imageVerificationStatus === 'Needs Review'
+        ? '⚠️ NEEDS MANUAL REVIEW'
+        : issue.imageVerificationStatus === 'Pending Verification'
+        ? '🔄 AI VERIFICATION IN PROGRESS'
+        : 'ℹ️ NOT CHECKED'}
+    </strong>
+
+    {issue.imageVerificationReason && (
+      <p style={{ marginBottom: 0 }}>
+        <strong>AI Reason:</strong>{' '}
+        {issue.imageVerificationReason}
+      </p>
+    )}
+  </div>
+)}
+
 
                       <div style={{ marginTop: '18px' }}>
                         <h4>Status history</h4>
@@ -1853,47 +1930,112 @@ className="grid-panel auth-layout-panel"    style={{ margin: '25px 5% 0' }}
 
       <main className="app-viewport">
 
-        {verificationIssueId && (() => {
-          const verifiedIssue = issues.find(
-            (item) => item._id === verificationIssueId
-          );
+      
+{verificationIssueId && (() => {
+  const verifiedIssue = issues.find(
+    (item) => item._id === verificationIssueId
+  );
 
-          if (!verifiedIssue) {
-            return (
-              <div className="verification-card">
-                <h3>AI Image Verification</h3>
-                <p>Loading complaint details...</p>
-              </div>
-            );
-          }
+  const status = verifiedIssue?.imageVerificationStatus;
 
-          const status = verifiedIssue.imageVerificationStatus;
-          const isPending = status === 'Pending Verification';
+  const isPending =
+    !verifiedIssue || status === 'Pending Verification';
 
-          return (
-            <div className="verification-card">
-              <h3>AI Image Verification</h3>
+  const isRejected =
+    status === 'Mismatch' ||
+    verifiedIssue?.status === 'Rejected';
 
-              <p>
-                <strong>Status:</strong>{' '}
-                {isPending ? 'Verification in progress...' : status}
+  const isRelevant = status === 'Likely Relevant';
+  const isReview = status === 'Needs Review';
+
+  const statusColor = isPending
+    ? '#2563eb'
+    : isRejected
+    ? '#dc2626'
+    : isRelevant
+    ? '#16a34a'
+    : '#d97706';
+
+  const statusTitle = isPending
+    ? 'AI IMAGE VERIFICATION'
+    : isRejected
+    ? 'REPORT REJECTED'
+    : isRelevant
+    ? 'IMAGE VERIFIED'
+    : 'MANUAL REVIEW REQUIRED';
+
+  const statusMessage = isPending
+    ? 'Checking your complaint image...'
+    : isRejected
+    ? 'Your complaint was rejected because the image does not match the reported issue.'
+    : isRelevant
+    ? 'Your complaint image appears relevant and has passed AI verification.'
+    : 'Your complaint image needs further manual verification.';
+
+  return (
+    <div className="verification-modal-overlay">
+      <div className="verification-modal">
+
+        <ShieldCheck
+          size={42}
+          color={statusColor}
+        />
+
+        <h2 style={{ color: statusColor }}>
+          {statusTitle}
+        </h2>
+
+        <p>{statusMessage}</p>
+
+        <div className="verification-progress">
+          <div
+            className="verification-progress-fill"
+            style={{
+              width: `${verificationProgress}%`,
+              backgroundColor: statusColor,
+            }}
+          />
+        </div>
+
+        <p style={{ color: statusColor }}>
+          {verificationProgress}%
+        </p>
+
+        {!isPending && (
+          <div
+            style={{
+              backgroundColor: isRejected
+                ? '#fef2f2'
+                : isRelevant
+                ? '#f0fdf4'
+                : '#fffbeb',
+              border: `1px solid ${statusColor}`,
+              borderRadius: '10px',
+              padding: '12px',
+              marginTop: '12px',
+              color: statusColor,
+            }}
+          >
+            <strong>{status}</strong>
+
+            {verifiedIssue?.imageVerificationReason && (
+              <p style={{ color: '#374151' }}>
+                {verifiedIssue.imageVerificationReason}
               </p>
+            )}
+          </div>
+        )}
 
-              <p>
-                <strong>Reason:</strong>{' '}
-                {verifiedIssue.imageVerificationReason ||
-                  'No explanation available.'}
-              </p>
+        <small>
+          {isPending
+            ? 'Please wait while AI checks your image.'
+            : 'Returning to the portal automatically...'}
+        </small>
 
-              {isPending && (
-                <p>
-                  Please wait. This result updates automatically.
-                </p>
-              )}
-            </div>
-          );
-        })()}
-
+      </div>
+    </div>
+  );
+})()}
 
         {/* =====================================
             LEFT: REPORT FORM
@@ -2610,6 +2752,111 @@ className="grid-panel auth-layout-panel"    style={{ margin: '25px 5% 0' }}
         </section>
 
       </main>
+
+      
+      {/* Duplicate Complaint Popup */}
+      {duplicateIssue && (
+        <div
+          className="duplicate-modal-overlay"
+          onClick={() => setDuplicateIssue(null)}
+        >
+          <div
+            className="duplicate-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="duplicate-modal-header">
+              <div className="duplicate-warning-icon">
+                !
+              </div>
+
+              <div>
+                <h2>Duplicate Complaint Detected</h2>
+                <p>Your report was not submitted.</p>
+              </div>
+
+              <button
+                className="duplicate-close-icon"
+                onClick={() => setDuplicateIssue(null)}
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="duplicate-modal-body">
+              <div className="duplicate-rejection-message">
+                A similar complaint already exists within
+                5 metres of your selected location.
+              </div>
+
+              {duplicateIssue.imageUrl ? (
+                <a
+                  href={duplicateIssue.imageUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="duplicate-image-link"
+                >
+                  <img
+                    src={duplicateIssue.imageUrl}
+                    alt="Existing complaint"
+                    className="duplicate-issue-image"
+                  />
+                  <span>Click image to view full photo ↗</span>
+                </a>
+              ) : (
+                <div className="duplicate-no-image">
+                  No complaint image available
+                </div>
+              )}
+
+              <h3>Existing Complaint Details</h3>
+
+              <div className="duplicate-details-grid">
+                <div>
+                  <span>Complaint ID</span>
+                  <strong>{String(duplicateIssue.id).slice(-8)}</strong>
+                </div>
+
+                <div>
+                  <span>Category</span>
+                  <strong>{duplicateIssue.category}</strong>
+                </div>
+
+                <div>
+                  <span>Status</span>
+                  <strong>{duplicateIssue.status}</strong>
+                </div>
+
+                <div>
+                  <span>Distance</span>
+                  <strong>{duplicateIssue.distance} metres</strong>
+                </div>
+              </div>
+
+              <div className="duplicate-existing-title">
+                <span>Reported Issue</span>
+                <strong>{duplicateIssue.title}</strong>
+              </div>
+
+              {duplicateIssue.address && (
+                <div className="duplicate-existing-title">
+                  <span>Location</span>
+                  <strong>{duplicateIssue.address}</strong>
+                </div>
+              )}
+            </div>
+
+            <div className="duplicate-modal-footer">
+              <button
+                className="duplicate-dismiss-button"
+                onClick={() => setDuplicateIssue(null)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
 
       {/* =========================================
           FOOTER

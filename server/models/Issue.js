@@ -18,6 +18,34 @@ const issueSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
     },
+    // NGO automatically assigned to handle this complaint
+assignedNgo: {
+  type: mongoose.Schema.Types.ObjectId,
+  ref: 'User',
+  default: null,
+},
+
+assignedAt: {
+  type: Date,
+  default: null,
+},
+
+// NGO resolution details
+ngoResolutionNote: {
+  type: String,
+  trim: true,
+  default: '',
+},
+
+ngoResolutionImageUrl: {
+  type: String,
+  default: '',
+},
+
+resolutionSubmittedAt: {
+  type: Date,
+  default: null,
+},
 
     category: {
       type: String,
@@ -38,9 +66,13 @@ const issueSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ['Reported', 'In Progress', 'Resolved'],
-      default: 'Reported',
-    },
+enum: [
+  'Reported',
+  'In Progress',
+  'Pending Verification',
+  'Resolved',
+  'Rejected',
+],    },
 
     severity: {
   type: String,
@@ -60,17 +92,23 @@ department: {
   default: 'General Department',
 },
 
-    location: {
-      address: {
-        type: String,
-        required: true,
-      },
+   location: {
+  address: {
+    type: String,
+    required: true,
+  },
 
-      coordinates: {
-        type: [Number], // [latitude, longitude]
-        default: [17.3850, 78.4867],
-      },
-    },
+  city: {
+    type: String,
+    trim: true,
+    default: '',
+  },
+
+  coordinates: {
+    type: [Number],
+    default: [17.3850, 78.4867],
+  },
+},
 
     imageUrl: {
       type: String,
@@ -100,6 +138,37 @@ resolvedAt: {
 resolvedBy: {
   type: mongoose.Schema.Types.ObjectId,
   ref: 'User',
+  default: null,
+},
+// NGO assigned to handle this complaint
+assignedNgo: {
+  type: mongoose.Schema.Types.ObjectId,
+  ref: 'User',
+  default: null,
+},
+
+// When the NGO was assigned
+assignedAt: {
+  type: Date,
+  default: null,
+},
+
+// NGO's resolution summary
+ngoResolutionNote: {
+  type: String,
+  trim: true,
+  default: '',
+},
+
+// Repair photo uploaded by the NGO
+ngoResolutionImageUrl: {
+  type: String,
+  default: '',
+},
+
+// When the NGO submitted the resolution for verification
+resolutionSubmittedAt: {
+  type: Date,
   default: null,
 },
 
@@ -138,9 +207,13 @@ imageVerificationReason: {
     {
       status: {
         type: String,
-        enum: ['Reported', 'In Progress', 'Resolved'],
-        required: true,
-      },
+enum: [
+  'Reported',
+  'In Progress',
+  'Pending Verification',
+  'Resolved',
+  'Rejected',
+],      },
       updatedBy: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',

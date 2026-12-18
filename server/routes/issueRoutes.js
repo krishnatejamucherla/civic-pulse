@@ -1,3 +1,4 @@
+
 import User from '../models/User.js';
 import allowRoles from '../middleware/roleMiddleware.js';
 import VerificationJob from '../models/VerificationJob.js';
@@ -11,7 +12,7 @@ import Notification from '../models/Notification.js';
 
 const router = express.Router();
 
-// Ensure 'uploads' directory exists
+// Ensure uploads directory exists
 const uploadDir = 'uploads';
 
 if (!fs.existsSync(uploadDir)) {
@@ -32,10 +33,12 @@ const storage = multer.diskStorage({
 const upload = multer({
   storage,
   limits: {
-    fileSize: 10 * 1024 * 1024, // 10MB
+    fileSize: 10 * 1024 * 1024,
   },
 });
 
+// POST /api/issues
+// Submit a complaint with duplicate detection and image verification queue
 
 router.post(
   '/',
@@ -51,6 +54,7 @@ router.post(
         category,
         severity,
         address,
+        city,
         latitude,
         longitude,
       } = req.body;
@@ -70,15 +74,159 @@ router.post(
         lon < -180 ||
         lon > 180
       ) {
+        if (req.file && fs.existsSync(req.file.path)) {
+          fs.unlinkSync(req.file.path);
+        }
+
         return res.status(400).json({
           error: 'Please select a valid incident location on the map.',
         });
       }
 
-
+      // Normalize the complaint category before duplicate checking
       const issueCategory =
         category || 'Road Damage / Potholes';
 
+      // Check for duplicate complaints within 5 meters
+      const radiusMeters = 5;
+
+      const latDelta = radiusMeters / 111320;
+
+      const lonDelta =
+        radiusMeters /
+        (
+          111320 *
+          Math.max(
+            Math.cos((lat * Math.PI) / 180),
+            0.000001
+          )
+        );
+
+      // Find nearby complaints
+      const nearbyIssues = await Issue.find({
+        'location.coordinates.0': {
+          $gte: lat - latDelta,
+          $lte: lat + latDelta,
+        },
+
+        'location.coordinates.1': {
+          $gte: lon - lonDelta,
+          $lte: lon + lonDelta,
+        },
+      }).select(
+        '_id title description status category location.coordinates'
+      );
+
+      const toRadians = (degrees) =>
+        (degrees * Math.PI) / 180;
+
+      // Calculate distance between two GPS coordinates
+      const getDistanceMeters = (
+        lat1,
+        lon1,
+        lat2,
+        lon2
+      ) => {
+        const earthRadius = 6371000;
+
+        const dLat = toRadians(lat2 - lat1);
+        const dLon = toRadians(lon2 - lon1);
+
+        const a =
+          Math.sin(dLat / 2) ** 2 +
+          Math.cos(toRadians(lat1)) *
+            Math.cos(toRadians(lat2)) *
+            Math.sin(dLon / 2) ** 2;
+
+        const c =
+          2 *
+          Math.atan2(
+            Math.sqrt(a),
+            Math.sqrt(1 - a)
+          );
+
+        return earthRadius * c;
+      };
+
+    
+// Find a duplicate complaint within 5 meters
+const duplicateIssue = nearbyIssues.find((issue) => {
+  if (!issue.location?.coordinates) {
+    return false;
+  }
+
+  const [existingLat, existingLon] =
+    issue.location.coordinates;
+
+  const distance = getDistanceMeters(
+    lat,
+    lon,
+    existingLat,
+    existingLon
+  );
+
+  // Ignore complaints farther than 5 meters
+  if (distance > radiusMeters) {
+    return false;
+  }
+
+  // Compare categories without case or whitespace differences
+  const existingCategory = String(issue.category || '')
+    .trim()
+    .toLowerCase();
+
+  const newCategory = String(issueCategory)
+    .trim()
+    .toLowerCase();
+
+  // Different categories are allowed
+  if (existingCategory !== newCategory) {
+    return false;
+  }
+
+  // Same category within 5 meters is a duplicate
+  return true;
+});
+
+
+      // Reject duplicate complaint
+      if (duplicateIssue) {
+        // Remove newly uploaded photo if duplicate
+        if (req.file && fs.existsSync(req.file.path)) {
+          fs.unlinkSync(req.file.path);
+        }
+
+        return res.status(409).json({
+          duplicate: true,
+
+          error:
+            'A similar complaint has already been reported nearby.',
+
+          message:
+            'Please check the existing complaint before reporting again.',
+
+         
+existingIssue: {
+  id: duplicateIssue._id,
+  title: duplicateIssue.title,
+  status: duplicateIssue.status,
+  category: duplicateIssue.category,
+  imageUrl: duplicateIssue.imageUrl,
+  address: duplicateIssue.location?.address || '',
+  distance: Number(
+    getDistanceMeters(
+      lat,
+      lon,
+      duplicateIssue.location.coordinates[0],
+      duplicateIssue.location.coordinates[1]
+    ).toFixed(2)
+  ),
+},
+
+        });
+      }
+
+      // Map complaint categories to departments
       const departmentMap = {
         'Road Damage / Potholes': 'Roads Department',
         'Streetlight Fault': 'Streetlight Department',
@@ -89,6 +237,7 @@ router.post(
       const department =
         departmentMap[issueCategory] || 'General Department';
 
+      // Prepare complaint data
       const issueData = {
         title,
         description,
@@ -104,28 +253,38 @@ router.post(
         reportedBy: req.user.userId,
 
         location: {
-          address: address?.trim() || `${lat.toFixed(6)}, ${lon.toFixed(6)}`,
+          address:
+            address?.trim() ||
+            `${lat.toFixed(6)}, ${lon.toFixed(6)}`,
+
+          city: city?.trim() || '',
+
           coordinates: [lat, lon],
         },
 
         imageUrl: req.file
-? `${req.protocol}://${req.get('host')}/uploads/${req.file.filename}`          : '',
+          ? `${req.protocol}://${req.get('host')}/uploads/${req.file.filename}`
+          : '',
       };
 
+      // Set image verification status
       if (req.file) {
-        issueData.imageVerificationStatus = 'Pending Verification';
+        issueData.imageVerificationStatus =
+          'Pending Verification';
+
         issueData.imageVerificationReason =
           'AI verification is waiting in the background queue.';
       } else {
         issueData.imageVerificationStatus = 'Not Checked';
+
         issueData.imageVerificationReason =
           'No image was uploaded.';
       }
 
-      // Save the complaint first.
+      // Save the complaint first
       savedIssue = await new Issue(issueData).save();
 
-      // Persist the verification job before returning success.
+      // Persist verification job before returning success
       if (req.file) {
         try {
           await VerificationJob.create({
@@ -134,18 +293,23 @@ router.post(
             category: issueCategory,
           });
         } catch (jobError) {
-          // Avoid leaving a complaint stuck without a queued job.
+          // Avoid leaving a complaint without a queued job
           await Issue.findByIdAndDelete(savedIssue._id);
+
           savedIssue = null;
+
           throw jobError;
         }
       }
 
       return res.status(201).json(savedIssue);
     } catch (error) {
-      console.error('Issue submission failed:', error.message);
+      console.error(
+        'Issue submission failed:',
+        error.message
+      );
 
-      // Remove the uploaded file if submission failed.
+      // Remove uploaded file if submission failed
       if (req.file && !savedIssue) {
         try {
           if (fs.existsSync(req.file.path)) {
@@ -166,35 +330,36 @@ router.post(
   }
 );
 
-/* GET /api/issues/my-reports
-   Return only complaints submitted by the logged-in citizen.
-*/
-router.get('/my-reports', authMiddleware, async (req, res) => {
-  try {
-    const issues = await Issue.find({
-      reportedBy: req.user.userId,
-    })
-      .populate('resolvedBy', 'name')
-      .sort({ createdAt: -1 });
+// GET /api/issues/my-reports
+// Return only complaints submitted by the logged-in citizen
 
-    res.status(200).json(issues);
-  } catch (error) {
-    console.error('Failed to fetch citizen reports:', error.message);
+router.get(
+  '/my-reports',
+  authMiddleware,
+  async (req, res) => {
+    try {
+      const issues = await Issue.find({
+        reportedBy: req.user.userId,
+      })
+        .populate('resolvedBy', 'name')
+        .sort({ createdAt: -1 });
 
-    res.status(500).json({
-      error: 'Failed to fetch your reports.',
-    });
+      res.status(200).json(issues);
+    } catch (error) {
+      console.error(
+        'Failed to fetch citizen reports:',
+        error.message
+      );
+
+      res.status(500).json({
+        error: 'Failed to fetch your reports.',
+      });
+    }
   }
-});
+);
 
-
-// GET /api/issues -> list all issues
-
-/* GET /api/issues/my-reports
-   Return only complaints submitted by the logged-in user.
-*/
-
-
+// GET /api/issues
+// List all complaints
 
 router.get('/', async (req, res) => {
   try {
@@ -215,56 +380,66 @@ router.get('/', async (req, res) => {
   }
 });
 
-// PATCH /api/issues/:id/upvote -> upvote an issue
-// PATCH /api/issues/:id/upvote -> one upvote per citizen
-router.patch('/:id/upvote', authMiddleware, async (req, res) => {
-  try {
-    const updatedIssue = await Issue.findOneAndUpdate(
-      {
-        _id: req.params.id,
-        upvotedBy: { $ne: req.user.userId },
-      },
-      {
-        $addToSet: { upvotedBy: req.user.userId },
-        $inc: { upvotes: 1 },
-      },
-      {
-        new: true,
+// PATCH /api/issues/:id/upvote
+// One upvote per citizen
+
+router.patch(
+  '/:id/upvote',
+  authMiddleware,
+  async (req, res) => {
+    try {
+      const updatedIssue = await Issue.findOneAndUpdate(
+        {
+          _id: req.params.id,
+          upvotedBy: { $ne: req.user.userId },
+        },
+        {
+          $addToSet: {
+            upvotedBy: req.user.userId,
+          },
+
+          $inc: {
+            upvotes: 1,
+          },
+        },
+        {
+          new: true,
+        }
+      ).populate('reportedBy', 'name email');
+
+      if (updatedIssue) {
+        return res.status(200).json(updatedIssue);
       }
-    ).populate('reportedBy', 'name email');
 
-    if (updatedIssue) {
-      return res.status(200).json(updatedIssue);
-    }
+      const issueExists = await Issue.exists({
+        _id: req.params.id,
+      });
 
-    const issueExists = await Issue.exists({
-      _id: req.params.id,
-    });
+      if (!issueExists) {
+        return res.status(404).json({
+          error: 'Issue not found',
+        });
+      }
 
-    if (!issueExists) {
-      return res.status(404).json({
-        error: 'Issue not found',
+      return res.status(409).json({
+        error: 'You have already upvoted this issue',
+      });
+    } catch (error) {
+      if (error.name === 'CastError') {
+        return res.status(400).json({
+          error: 'Invalid issue ID',
+        });
+      }
+
+      return res.status(500).json({
+        error: error.message,
       });
     }
-
-    return res.status(409).json({
-      error: 'You have already upvoted this issue',
-    });
-  } catch (error) {
-    if (error.name === 'CastError') {
-      return res.status(400).json({
-        error: 'Invalid issue ID',
-      });
-    }
-
-    return res.status(500).json({
-      error: error.message,
-    });
   }
-});
+);
 
-// Get complaints assigned to the logged-in department
-// Update complaint status — department staff or admin only
+// PATCH /api/issues/:id/status
+// Department staff or admin updates complaint status
 
 router.patch(
   '/:id/status',
@@ -277,15 +452,28 @@ router.patch(
     try {
       uploadedFile = req.file;
 
-      const { status, note = '' } = req.body;
-      const allowedStatuses = ['Reported', 'In Progress', 'Resolved'];
+      const {
+        status,
+        note = '',
+      } = req.body;
+
+      const allowedStatuses = [
+        'Reported',
+        'In Progress',
+        'Resolved',
+      ];
 
       if (!allowedStatuses.includes(status)) {
-        return res.status(400).json({ error: 'Invalid complaint status' });
+        return res.status(400).json({
+          error: 'Invalid complaint status',
+        });
       }
 
-      const cleanNote = String(note).trim().slice(0, 500);
+      const cleanNote = String(note)
+        .trim()
+        .slice(0, 500);
 
+      // Resolution requires a note and repair photo
       if (status === 'Resolved') {
         if (!cleanNote) {
           return res.status(400).json({
@@ -295,46 +483,69 @@ router.patch(
 
         if (!uploadedFile) {
           return res.status(400).json({
-            error: 'Upload an after-repair photo before resolving this complaint.',
+            error:
+              'Upload an after-repair photo before resolving this complaint.',
           });
         }
       }
 
-      const user = await User.findById(req.user.userId);
+      const user = await User.findById(
+        req.user.userId
+      );
 
-      if (!user || !['department', 'admin'].includes(user.role)) {
+      if (
+        !user ||
+        !['department', 'admin'].includes(user.role)
+      ) {
         return res.status(403).json({
           error: 'Department staff or admin access required',
         });
       }
 
-      const issue = await Issue.findById(req.params.id);
+      const issue = await Issue.findById(
+        req.params.id
+      );
 
       if (!issue) {
-        return res.status(404).json({ error: 'Complaint not found' });
+        return res.status(404).json({
+          error: 'Complaint not found',
+        });
       }
 
+      // Department staff can only update their department complaints
       if (
         user.role === 'department' &&
-        (!user.department || user.department !== issue.department)
+        (
+          !user.department ||
+          user.department !== issue.department
+        )
       ) {
         return res.status(403).json({
-          error: 'You cannot update complaints assigned to another department',
+          error:
+            'You cannot update complaints assigned to another department',
         });
       }
 
-      // Prevent changing a resolved complaint back to an active status.
-      if (issue.status === 'Resolved' && status !== 'Resolved') {
+      // Prevent reopening resolved complaints
+      if (
+        issue.status === 'Resolved' &&
+        status !== 'Resolved'
+      ) {
         return res.status(409).json({
-          error: 'Resolved complaints cannot be reopened through this endpoint.',
+          error:
+            'Resolved complaints cannot be reopened through this endpoint.',
         });
       }
-const previousStatus = issue.status;
+
+      const previousStatus = issue.status;
       const now = new Date();
 
+      // Store repair photo and resolution information
       if (status === 'Resolved') {
-issue.repairImageUrl =
-  `${req.protocol}://${req.get('host')}/uploads/${uploadedFile.filename}`;        issue.resolvedAt = now;
+        issue.repairImageUrl =
+          `${req.protocol}://${req.get('host')}/uploads/${uploadedFile.filename}`;
+
+        issue.resolvedAt = now;
         issue.resolvedBy = user._id;
       }
 
@@ -347,50 +558,69 @@ issue.repairImageUrl =
         changedAt: now,
       });
 
+      await issue.save();
 
-await issue.save();
+      // Notify citizen only when status actually changes
+      if (
+        previousStatus !== status &&
+        issue.reportedBy
+      ) {
+        try {
+          await Notification.create({
+            recipient: issue.reportedBy,
+            issue: issue._id,
+            title: 'Complaint status updated',
 
-// Notify the citizen only when the complaint status actually changes.
-if (previousStatus !== status && issue.reportedBy) {
-  try {
-    await Notification.create({
-      recipient: issue.reportedBy,
-      issue: issue._id,
-      title: 'Complaint status updated',
-      message: `Your complaint "${issue.title}" has changed from "${previousStatus}" to "${status}".`,
-      status,
-    });
-  } catch (notificationError) {
-    // A notification failure must not undo a successful status update.
-    console.error('Notification creation error:', notificationError.message);
-  }
-}
+            message:
+              `Your complaint "${issue.title}" has changed from "${previousStatus}" to "${status}".`,
 
-return res.json({
-  message: 'Complaint status updated successfully',
-  issue,
-});
+            status,
+          });
+        } catch (notificationError) {
+          // Notification failure must not undo status update
+          console.error(
+            'Notification creation error:',
+            notificationError.message
+          );
+        }
+      }
 
+      return res.json({
+        message: 'Complaint status updated successfully',
+        issue,
+      });
     } catch (error) {
-      console.error('Status update error:', error.message);
+      console.error(
+        'Status update error:',
+        error.message
+      );
 
       return res.status(500).json({
         error: 'Failed to update complaint status',
       });
     } finally {
-      // Keep a successfully saved repair photo. Remove it if the request failed.
-      if (uploadedFile && res.statusCode >= 400) {
+      // Remove repair photo if request failed
+      if (
+        uploadedFile &&
+        res.statusCode >= 400
+      ) {
         try {
           if (fs.existsSync(uploadedFile.path)) {
             fs.unlinkSync(uploadedFile.path);
           }
         } catch (fileError) {
-          console.error('Could not remove repair photo:', fileError.message);
+          console.error(
+            'Could not remove repair photo:',
+            fileError.message
+          );
         }
       }
     }
   }
 );
+
+// GET /api/issues/department
+// Return complaints assigned to the logged-in department
 
 router.get(
   '/department',
@@ -398,9 +628,14 @@ router.get(
   allowRoles('department', 'admin'),
   async (req, res) => {
     try {
-      const user = await User.findById(req.user.userId);
+      const user = await User.findById(
+        req.user.userId
+      );
 
-      if (!user || !['department', 'admin'].includes(user.role)) {
+      if (
+        !user ||
+        !['department', 'admin'].includes(user.role)
+      ) {
         return res.status(403).json({
           error: 'Department staff or admin access required',
         });
@@ -411,7 +646,10 @@ router.get(
           ? {}
           : { department: user.department };
 
-      if (user.role === 'department' && !user.department) {
+      if (
+        user.role === 'department' &&
+        !user.department
+      ) {
         return res.status(403).json({
           error: 'No department assigned to this account',
         });
@@ -428,7 +666,10 @@ router.get(
 
       res.json(issues);
     } catch (error) {
-      console.error('Department complaints error:', error.message);
+      console.error(
+        'Department complaints error:',
+        error.message
+      );
 
       res.status(500).json({
         error: 'Failed to fetch department complaints',
@@ -436,4 +677,5 @@ router.get(
     }
   }
 );
+
 export default router;

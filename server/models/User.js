@@ -68,6 +68,11 @@ passwordResetTokenHash: {
   default: null,
 },
 
+city: {
+  type: String,
+  trim: true,
+},
+
 passwordResetExpires: {
   type: Date,
   default: null,

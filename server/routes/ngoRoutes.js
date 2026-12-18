@@ -1,25 +1,114 @@
+
 import express from 'express';
 import mongoose from 'mongoose';
+import multer from 'multer';
+import fs from 'fs';
 import Issue from '../models/Issue.js';
 import NgoInterest from '../models/NgoInterest.js';
+import Notification from '../models/Notification.js';
 import authMiddleware from '../middleware/authMiddleware.js';
 import ngoMiddleware from '../middleware/ngoMiddleware.js';
 
 const router = express.Router();
 
+// NGO authentication and role verification
 router.use(authMiddleware, ngoMiddleware);
 
-// GET /api/ngo/issues
+// REPAIR PHOTO UPLOAD CONFIGURATION
+const uploadDir = 'uploads';
+
+if (!fs.existsSync(uploadDir)) {
+  fs.mkdirSync(uploadDir, { recursive: true });
+}
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, 'uploads/');
+  },
+
+  filename: (req, file, cb) => {
+    cb(null, `${Date.now()}-${file.originalname}`);
+  },
+});
+
+const upload = multer({
+  storage,
+  limits: {
+    fileSize: 10 * 1024 * 1024,
+  },
+});
+
+// UPDATE NGO SUPPORTED CATEGORIES
+router.put('/supported-categories', async (req, res) => {
+  try {
+    const { supportedCategories } = req.body;
+
+    if (!Array.isArray(supportedCategories)) {
+      return res.status(400).json({
+        message: 'Supported categories must be an array.',
+      });
+    }
+
+    const categories = supportedCategories
+      .map((category) => String(category).trim())
+      .filter(Boolean);
+
+    req.ngo.supportedCategories = [...new Set(categories)];
+    await req.ngo.save();
+
+    res.json({
+      message: 'Supported categories updated successfully.',
+      supportedCategories: req.ngo.supportedCategories,
+    });
+  } catch (error) {
+    console.error('Update NGO categories error:', error);
+
+    res.status(500).json({
+      message: 'Failed to update supported categories.',
+    });
+  }
+});
+
+// UPDATE NGO SERVICE LOCATION
+router.put('/service-location', async (req, res) => {
+  try {
+    const { city } = req.body;
+
+    if (!city || typeof city !== 'string' || !city.trim()) {
+      return res.status(400).json({
+        message: 'Please provide a valid service city.',
+      });
+    }
+
+    req.ngo.city = city.trim();
+    await req.ngo.save();
+
+    res.json({
+      message: 'Service location updated successfully.',
+      city: req.ngo.city,
+    });
+  } catch (error) {
+    console.error('Update NGO service location error:', error);
+
+    res.status(500).json({
+      message: 'Failed to update service location.',
+    });
+  }
+});
+
+// GET MATCHING COMPLAINTS
 router.get('/issues', async (req, res) => {
   try {
     const issues = await Issue.find(buildIssueFilter(req.ngo))
       .populate('reportedBy', 'name')
+      .populate('assignedNgo', 'organizationName name')
       .lean();
 
     issues.sort((a, b) => {
       const scoreA = a.severity === 'Critical' ? 100
         : a.severity === 'High' ? 75
         : a.severity === 'Low' ? 25 : 50;
+
       const scoreB = b.severity === 'Critical' ? 100
         : b.severity === 'High' ? 75
         : b.severity === 'Low' ? 25 : 50;
@@ -31,19 +120,22 @@ router.get('/issues', async (req, res) => {
     return res.json(issues);
   } catch (error) {
     console.error('NGO issue discovery error:', error.message);
+
     return res.status(500).json({
       error: 'Could not fetch relevant complaints',
     });
   }
 });
 
-// POST /api/ngo/issues/:id/interest
+// EXPRESS INTEREST AND AUTOMATICALLY ASSIGN NGO
 router.post('/issues/:id/interest', async (req, res) => {
   try {
     const { id } = req.params;
 
     if (!mongoose.isValidObjectId(id)) {
-      return res.status(400).json({ error: 'Invalid issue ID' });
+      return res.status(400).json({
+        error: 'Invalid issue ID',
+      });
     }
 
     const issue = await Issue.findOne({
@@ -57,95 +149,278 @@ router.post('/issues/:id/interest', async (req, res) => {
       });
     }
 
+    const assignedIssue = await Issue.findOneAndUpdate(
+      {
+        _id: id,
+        status: 'Reported',
+        assignedNgo: null,
+      },
+      {
+        $set: {
+          assignedNgo: req.ngo._id,
+          assignedAt: new Date(),
+          status: 'In Progress',
+        },
+        $push: {
+          statusHistory: {
+            status: 'In Progress',
+            updatedBy: req.ngo._id,
+            note: 'Automatically assigned to NGO: ' +
+              (req.ngo.organizationName || req.ngo.name || 'NGO'),
+            changedAt: new Date(),
+          },
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      }
+    );
+
+    if (!assignedIssue) {
+      const currentIssue = await Issue.findById(id);
+
+      if (
+        currentIssue &&
+        currentIssue.assignedNgo &&
+        currentIssue.assignedNgo.toString() === req.ngo._id.toString()
+      ) {
+        return res.status(200).json({
+          message: 'This complaint is already assigned to your NGO.',
+          issue: currentIssue,
+        });
+      }
+
+      return res.status(409).json({
+        error: 'This complaint has already been assigned to another NGO or is no longer available.',
+      });
+    }
+
     const interest = await NgoInterest.findOneAndUpdate(
-      { ngo: req.ngo._id, issue: issue._id },
-      { $set: { status: 'Interested' } },
-      { new: true, upsert: true, runValidators: true }
+      {
+        ngo: req.ngo._id,
+        issue: assignedIssue._id,
+      },
+      {
+        $set: {
+          status: 'Interested',
+        },
+      },
+      {
+        new: true,
+        upsert: true,
+        runValidators: true,
+      }
     );
 
     return res.status(200).json({
-      message: 'Your NGO has expressed interest in helping with this complaint.',
+      message: 'Complaint automatically assigned to your NGO. Status changed to In Progress.',
+      issue: assignedIssue,
       interest,
     });
   } catch (error) {
-    console.error('NGO interest submission error:', error.message);
+    console.error('NGO automatic assignment error:', error.message);
+
     return res.status(500).json({
-      error: 'Could not save volunteering interest',
+      error: 'Could not assign complaint to NGO',
     });
   }
 });
 
-// GET /api/ngo/interests
+// GET COMPLAINTS ASSIGNED TO THIS NGO
+router.get('/assigned-issues', async (req, res) => {
+  try {
+    const issues = await Issue.find({
+      assignedNgo: req.ngo._id,
+    })
+      .populate('reportedBy', 'name')
+      .populate('assignedNgo', 'organizationName name')
+      .sort({ assignedAt: -1 });
+
+    return res.json(issues);
+  } catch (error) {
+    console.error('NGO assigned issues error:', error.message);
+
+    return res.status(500).json({
+      error: 'Could not fetch assigned complaints',
+    });
+  }
+});
+
+// NGO SUBMITS RESOLUTION NOTE AND REPAIR PHOTO
+router.post(
+  '/assigned-issues/:id/submit-resolution',
+  upload.single('repairImage'),
+  async (req, res) => {
+    let uploadedFile = req.file;
+
+    try {
+      const { id } = req.params;
+      const note = String(req.body.note || '').trim().slice(0, 500);
+
+      if (!mongoose.isValidObjectId(id)) {
+        return res.status(400).json({
+          error: 'Invalid complaint ID.',
+        });
+      }
+
+      if (!note) {
+        return res.status(400).json({
+          error: 'Please provide a resolution note.',
+        });
+      }
+
+      if (!uploadedFile) {
+        return res.status(400).json({
+          error: 'Please upload a repair photo.',
+        });
+      }
+
+      const issue = await Issue.findOne({
+        _id: id,
+        assignedNgo: req.ngo._id,
+      });
+
+      if (!issue) {
+        return res.status(404).json({
+          error: 'Complaint not found or not assigned to your NGO.',
+        });
+      }
+
+      if (issue.status !== 'In Progress') {
+        return res.status(409).json({
+          error: 'Only complaints currently In Progress can submit a resolution.',
+        });
+      }
+
+      const now = new Date();
+
+      issue.ngoResolutionNote = note;
+
+      issue.ngoResolutionImageUrl =
+        `${req.protocol}://${req.get('host')}/uploads/${uploadedFile.filename}`;
+
+      issue.resolutionSubmittedAt = now;
+      issue.status = 'Pending Verification';
+
+      issue.statusHistory.push({
+        status: 'Pending Verification',
+        updatedBy: req.ngo._id,
+        note: `NGO resolution submitted: ${note}`,
+        changedAt: now,
+      });
+
+      await issue.save();
+
+      // Notify citizen that NGO has submitted the repair
+      if (issue.reportedBy) {
+        try {
+          await Notification.create({
+            recipient: issue.reportedBy,
+            issue: issue._id,
+            title: 'Complaint resolution submitted',
+            message: `The NGO has submitted a repair update for "${issue.title}". It is now awaiting verification.`,
+            status: 'Pending Verification',
+          });
+        } catch (notificationError) {
+          console.error(
+            'NGO resolution notification error:',
+            notificationError.message
+          );
+        }
+      }
+
+      uploadedFile = null;
+
+      return res.status(200).json({
+        message: 'Resolution submitted successfully. The complaint is now Pending Verification.',
+        issue,
+      });
+    } catch (error) {
+      console.error('NGO resolution submission error:', error.message);
+
+      return res.status(500).json({
+        error: 'Could not submit complaint resolution.',
+      });
+    } finally {
+      if (uploadedFile && fs.existsSync(uploadedFile.path)) {
+        try {
+          fs.unlinkSync(uploadedFile.path);
+        } catch (fileError) {
+          console.error(
+            'Could not remove uploaded repair photo:',
+            fileError.message
+          );
+        }
+      }
+    }
+  }
+);
+
+// GET NGO INTERESTS
 router.get('/interests', async (req, res) => {
   try {
-    const interests = await NgoInterest.find({ ngo: req.ngo._id })
+    const interests = await NgoInterest.find({
+      ngo: req.ngo._id,
+    })
       .populate({
         path: 'issue',
-        select: 'title description category status severity location createdAt',
+        select: 'title description category status severity location createdAt assignedNgo assignedAt',
       })
       .sort({ createdAt: -1 });
 
     return res.json(interests);
   } catch (error) {
     console.error('NGO interests error:', error.message);
+
     return res.status(500).json({
       error: 'Could not fetch NGO volunteering interests',
     });
   }
 });
 
-
+// BUILD NGO COMPLAINT MATCHING FILTER
 function buildIssueFilter(ngo) {
-  const categoryAliases = {
-    'Road Damage / Potholes': [
-      'Road Damage / Potholes',
-      'Pothole',
-      'Road Damage',
-    ],
-    'Streetlight Fault': [
-      'Streetlight Fault',
-      'Streetlight',
-    ],
-    'Garbage Overflow': [
-      'Garbage Overflow',
-      'Garbage',
-    ],
-    'Water Supply Issue': [
-      'Water Supply Issue',
-      'Water Supply',
-    ],
-  };
+  const city = ngo.city?.trim();
+  const categories = ngo.supportedCategories || [];
 
-  const supportedCategories = [
-    ...new Set(
-      (ngo.supportedCategories || []).flatMap((category) => [
-        category,
-        ...(categoryAliases[category] || []),
-      ])
-    ),
-  ];
+  if (!city || categories.length === 0) {
+    return {
+      _id: {
+        $exists: false,
+      },
+    };
+  }
 
-  const areas = (ngo.serviceAreas || [])
-    .map((area) => area.trim())
-    .filter(Boolean);
+  const escapedCity = city.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-  // Don't show complaints if the NGO has no configured
-  // service areas or supported categories.
-  if (!areas.length || !supportedCategories.length) {
-    return { _id: { $exists: false } };
+  const categoryRegex = categories
+    .filter((category) => category.trim())
+    .map((category) =>
+      new RegExp(
+        `^${category.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`,
+        'i'
+      )
+    );
+
+  if (categoryRegex.length === 0) {
+    return {
+      _id: {
+        $exists: false,
+      },
+    };
   }
 
   return {
-    status: { $ne: 'Resolved' },
-    category: { $in: supportedCategories },
-    $or: areas.map((area) => ({
-      'location.address': {
-        $regex: area.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
-        $options: 'i',
-      },
-    })),
+    status: 'Reported',
+    'location.city': {
+      $regex: `^${escapedCity}$`,
+      $options: 'i',
+    },
+    category: {
+      $in: categoryRegex,
+    },
   };
 }
-
 
 export default router;

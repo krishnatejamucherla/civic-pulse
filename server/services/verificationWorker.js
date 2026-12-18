@@ -63,14 +63,20 @@ async function processOneJob() {
     const verificationStatus =
       statusMap[result.result] || 'Needs Review';
 
-    await Issue.findByIdAndUpdate(job.issueId, {
-      $set: {
-        imageVerificationStatus: verificationStatus,
-        imageVerificationReason: String(
-          result.reason || 'No explanation provided.'
-        ).slice(0, 500),
-      },
-    });
+   const updateFields = {
+  imageVerificationStatus: verificationStatus,
+  imageVerificationReason: String(
+    result.reason || 'No explanation provided.'
+  ).slice(0, 500),
+};
+
+if (result.result === 'mismatch') {
+  updateFields.status = 'Rejected';
+}
+
+await Issue.findByIdAndUpdate(job.issueId, {
+  $set: updateFields,
+});
 
     await VerificationJob.findByIdAndUpdate(job._id, {
       $set: {

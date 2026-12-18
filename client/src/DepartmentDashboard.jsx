@@ -31,13 +31,22 @@ const NGO_STATUSES = ['Pending Approval', 'Approved', 'Rejected'];
 
 
 const STATUSES = ['Reported', 'In Progress', 'Resolved'];
+const FILTER_STATUSES = [
+  'All',
+  'Reported',
+  'In Progress',
+  'Resolved',
+  'Rejected',
+];
 
 const NAV_ITEMS = [
   { label: 'Overview', filter: 'All', icon: LayoutDashboard },
   { label: 'Reported', filter: 'Reported', icon: AlertCircle },
   { label: 'In Progress', filter: 'In Progress', icon: Clock3 },
   { label: 'Resolved', filter: 'Resolved', icon: CheckCircle2 },
+  { label: 'Rejected', filter: 'Rejected', icon: X },
 ];
+
 
 function DepartmentDashboard({ token, user, onLogout }) {
   const [issues, setIssues] = useState([]);
@@ -153,12 +162,15 @@ function DepartmentDashboard({ token, user, onLogout }) {
     loadIssues();
   }, [loadIssues]);
 
-  const counts = useMemo(() => ({
-    All: issues.length,
-    Reported: issues.filter((i) => i.status === 'Reported').length,
-    'In Progress': issues.filter((i) => i.status === 'In Progress').length,
-    Resolved: issues.filter((i) => i.status === 'Resolved').length,
-  }), [issues]);
+  
+const counts = useMemo(() => ({
+  All: issues.length,
+  Reported: issues.filter((i) => i.status === 'Reported').length,
+  'In Progress': issues.filter((i) => i.status === 'In Progress').length,
+  Resolved: issues.filter((i) => i.status === 'Resolved').length,
+  Rejected: issues.filter((i) => i.status === 'Rejected').length,
+}), [issues]);
+
 
   const criticalCount = issues.filter(
     (issue) => issue.severity === 'Critical'
@@ -685,8 +697,7 @@ const updateStatus = async (issue) => {
               </div>
 
               <div className="cp-filter-tabs">
-                {['All', ...STATUSES].map((status) => (
-                  <button
+{FILTER_STATUSES.map((status) => (                  <button
                     key={status}
                     className={filter === status ? 'active' : ''}
                     onClick={() => selectFilter(status)}
@@ -721,140 +732,192 @@ const updateStatus = async (issue) => {
             ) : (
               <div className="cp-complaint-list">
                 {visibleIssues.map((issue) => (
-                  <article className="cp-complaint-card" key={issue._id}>
-                    <div className="cp-complaint-main">
-                      <div className="cp-complaint-heading">
-                        <div className="cp-complaint-title-group">
-                          <span className="cp-complaint-id">
-                            ID · {String(issue._id).slice(-8).toUpperCase()}
-                          </span>
-                          <h3>{issue.title || issue.category || 'Civic complaint'}</h3>
-                        </div>
-                        <span className={`cp-status-badge cp-status-${(issue.status || 'Reported').toLowerCase().replace(/\s+/g, '-')}`}>
-                          <span />
-                          {issue.status || 'Reported'}
-                        </span>
-                      </div>
+                 <article className="cp-complaint-card" key={issue._id}>
+  <div className="cp-complaint-main">
+    <div className="cp-complaint-heading">
+      <div className="cp-complaint-title-group">
+        <span className="cp-complaint-id">
+          COMPLAINT · {String(issue._id).slice(-8).toUpperCase()}
+        </span>
 
-                      <p className="cp-complaint-description">
-                        {issue.description || 'No description provided.'}
-                      </p>
+        <h3>{issue.title || issue.category || 'Civic complaint'}</h3>
 
-                      <div className="cp-complaint-meta">
-                        <span><MapPin size={15} />{issue.location?.address || 'Location not provided'}</span>
-                        <span><ClipboardList size={15} />{issue.category || 'Uncategorized'}</span>
-                        <span><Clock3 size={15} />{formatDate(issue.createdAt)}</span>
-                      </div>
-                      {issue.location?.coordinates?.length >= 2 && (
-                          <a
-                            className="cp-image-link"
-                            href={`https://www.google.com/maps?q=${issue.location.coordinates[0]},${issue.location.coordinates[1]}`}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            <MapPin size={15} />
-                            View on Map
-                            <ArrowUpRight size={14} />
-                          </a>
-                        )}
-                      <div className="cp-complaint-tags">
-                        <span className={`cp-severity cp-severity-${(issue.severity || 'Medium').toLowerCase()}`}>
-                          {issue.severity || 'Medium'} severity
-                        </span>
-                        <span className="cp-department-tag">
-                          {issue.department || 'General Department'}
-                        </span>
-                        {issue.imageVerificationStatus && (
-                          <span className="cp-verification-tag">
-                            AI · {issue.imageVerificationStatus}
-                          </span>
-                        )}
-                      </div>
+        <span className="cp-complaint-date">
+          Submitted {formatDate(issue.createdAt)}
+        </span>
+      </div>
 
-                      {issue.imageUrl && (
-                        <a
-                          className="cp-image-link"
-                          href={issue.imageUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          View complaint photo <ArrowUpRight size={14} />
-                        </a>
-                      )}
+      <span className={`cp-status-badge cp-status-${(issue.status || 'Reported').toLowerCase().replace(/\s+/g, '-')}`}>
+        <span />
+        {issue.status || 'Reported'}
+      </span>
+    </div>
 
-                      {issue.reportedBy && (
-                        <p className="cp-reporter">
-                          Reported by <strong>{issue.reportedBy.name || 'Citizen'}</strong>
-                        </p>
-                      )}
-                    </div>
+    <p className="cp-complaint-description">
+      {issue.description || 'No description provided.'}
+    </p>
 
-                    <div className="cp-update-panel">
-                      <label htmlFor={`status-${issue._id}`}>Update status</label>
-                      <select
-                        id={`status-${issue._id}`}
-                        value={pendingStatus[issue._id] ?? issue.status}
-                        onChange={(event) => setPendingStatus((previous) => ({
-                          ...previous,
-                          [issue._id]: event.target.value,
-                        }))}
-                      >
-                        {STATUSES.map((status) => (
-                          <option key={status} value={status}>{status}</option>
-                        ))}
-                      </select>
+    <div className="cp-complaint-meta">
+      <span>
+        <MapPin size={15} />
+        {issue.location?.address || 'Location not provided'}
+      </span>
 
-                      <label htmlFor={`note-${issue._id}`}>Progress note</label>
-                      <textarea
-                        id={`note-${issue._id}`}
-                        rows={2}
-                        maxLength={500}
-                        placeholder="Add an update (optional)"
-                        value={notes[issue._id] || ''}
-                        onChange={(event) => setNotes((previous) => ({
-                          ...previous,
-                          [issue._id]: event.target.value,
-                        }))}
-                      />
-                        {(pendingStatus[issue._id] ?? issue.status) === 'Resolved' && (
-                        <div className="cp-repair-upload">
-                            <label htmlFor={`repair-photo-${issue._id}`}>
-                            After-repair photo (required)
-                            </label>
+      <span>
+        <ClipboardList size={15} />
+        {issue.category || 'Uncategorized'}
+      </span>
 
-                            <input
-                            id={`repair-photo-${issue._id}`}
-                            type="file"
-                            accept="image/*"
-                            onChange={(event) => {
-                                const file = event.target.files?.[0] || null;
+      <span>
+        <Clock3 size={15} />
+        {formatDate(issue.createdAt)}
+      </span>
+    </div>
 
-                                setRepairPhotos((previous) => ({
-                                ...previous,
-                                [issue._id]: file,
-                                }));
-                            }}
-                            />
+    <div className="cp-complaint-tags">
+      <span className={`cp-severity cp-severity-${(issue.severity || 'Medium').toLowerCase()}`}>
+        {issue.severity || 'Medium'} Priority
+      </span>
 
-                            {repairPhotos[issue._id] && (
-                            <small>
-                                Selected: {repairPhotos[issue._id].name}
-                            </small>
-                            )}
-                        </div>
-                        )}
-                      <button
-                        className="cp-button cp-button-primary cp-update-button"
-                        disabled={
-                          savingId === issue._id ||
-                          (pendingStatus[issue._id] ?? issue.status) === issue.status
-                        }
-                        onClick={() => updateStatus(issue)}
-                      >
-                        {savingId === issue._id ? 'Saving...' : 'Save changes'}
-                      </button>
-                    </div>
-                  </article>
+      <span className="cp-department-tag">
+        {issue.department || 'General Department'}
+      </span>
+
+      {issue.imageVerificationStatus && (
+        <span className="cp-verification-tag">
+          AI Verification · {issue.imageVerificationStatus}
+        </span>
+      )}
+    </div>
+
+    {issue.status === 'Rejected' && (
+      <div className="cp-rejection-notice">
+        <AlertCircle size={18} />
+        <div>
+          <strong>Complaint Rejected</strong>
+          <p>This complaint has been marked as rejected.</p>
+        </div>
+      </div>
+    )}
+
+    {issue.imageUrl && (
+      <a
+        className="cp-image-link"
+        href={issue.imageUrl}
+        target="_blank"
+        rel="noreferrer"
+      >
+        View complaint photo <ArrowUpRight size={14} />
+      </a>
+    )}
+
+    {issue.location?.coordinates?.length >= 2 && (
+      <a
+        className="cp-image-link"
+        href={`https://www.google.com/maps?q=${issue.location.coordinates[0]},${issue.location.coordinates[1]}`}
+        target="_blank"
+        rel="noreferrer"
+      >
+        <MapPin size={15} />
+        View complaint location
+        <ArrowUpRight size={14} />
+      </a>
+    )}
+
+    {issue.reportedBy && (
+      <p className="cp-reporter">
+        Reported by <strong>{issue.reportedBy.name || 'Citizen'}</strong>
+      </p>
+    )}
+  </div>
+
+  {issue.status !== 'Rejected' && (
+    <div className="cp-update-panel">
+      <div className="cp-update-panel-heading">
+        <strong>Manage complaint</strong>
+        <span>Update progress</span>
+      </div>
+
+      <label htmlFor={`status-${issue._id}`}>
+        Complaint status
+      </label>
+
+      <select
+        id={`status-${issue._id}`}
+        value={pendingStatus[issue._id] ?? issue.status}
+        onChange={(event) =>
+          setPendingStatus((previous) => ({
+            ...previous,
+            [issue._id]: event.target.value,
+          }))
+        }
+      >
+        {STATUSES.map((status) => (
+          <option key={status} value={status}>
+            {status}
+          </option>
+        ))}
+      </select>
+
+      <label htmlFor={`note-${issue._id}`}>
+        Progress / resolution note
+      </label>
+
+      <textarea
+        id={`note-${issue._id}`}
+        rows={3}
+        maxLength={500}
+        placeholder="Describe the action taken..."
+        value={notes[issue._id] || ''}
+        onChange={(event) =>
+          setNotes((previous) => ({
+            ...previous,
+            [issue._id]: event.target.value,
+          }))
+        }
+      />
+
+      {(pendingStatus[issue._id] ?? issue.status) === 'Resolved' && (
+        <div className="cp-repair-upload">
+          <label htmlFor={`repair-photo-${issue._id}`}>
+            After-repair photo (required)
+          </label>
+
+          <input
+            id={`repair-photo-${issue._id}`}
+            type="file"
+            accept="image/*"
+            onChange={(event) => {
+              const file = event.target.files?.[0] || null;
+
+              setRepairPhotos((previous) => ({
+                ...previous,
+                [issue._id]: file,
+              }));
+            }}
+          />
+
+          {repairPhotos[issue._id] && (
+            <small>
+              Selected: {repairPhotos[issue._id].name}
+            </small>
+          )}
+        </div>
+      )}
+
+      <button
+        className="cp-button cp-button-primary cp-update-button"
+        disabled={
+          savingId === issue._id ||
+          (pendingStatus[issue._id] ?? issue.status) === issue.status
+        }
+        onClick={() => updateStatus(issue)}
+      >
+        {savingId === issue._id ? 'Saving...' : 'Save changes'}
+      </button>
+    </div>
+  )}
+</article>
                 ))}
               </div>
             )}
