@@ -108,12 +108,11 @@ mongoose
 
 verifyEmailConnection()
   .then(() => {
-    console.log('Brevo email service is ready');
+    console.log('Brevo Email API is ready');
   })
   .catch((err) => {
-    console.error('Brevo SMTP connection failed:', err.message);
+    console.error('Brevo Email API configuration failed:', err.message);
   });
-
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
 });
