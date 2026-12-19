@@ -37,7 +37,8 @@ function NgoDashboard({ token, user, onLogout }) {
 
   const [resolutionForms, setResolutionForms] = useState({});
   const [submittingResolutionId, setSubmittingResolutionId] = useState(null);
-
+const [verification, setVerification] = useState(null);
+const [verificationProgress, setVerificationProgress] = useState(0);
   const [supportedCategories, setSupportedCategories] = useState(
     user?.supportedCategories || []
   );
@@ -53,57 +54,90 @@ function NgoDashboard({ token, user, onLogout }) {
   const approved = approvalStatus === 'Approved';
 
   // LOAD ALL NGO DATA
-  const loadData = useCallback(async () => {
-    if (!approved) return;
+  
+const loadData = useCallback(async () => {
+  if (!approved) return;
 
-    setLoading(true);
-    setError('');
+  setLoading(true);
+  setError('');
 
-    try {
-      const headers = {
-        Authorization: `Bearer ${token}`,
-      };
+  try {
+    const headers = {
+      Authorization: `Bearer ${token}`,
+    };
 
-      const [
-        issueResponse,
-        interestResponse,
-        assignedResponse,
-      ] = await Promise.all([
-        axios.get(`${API}/issues`, { headers }),
-        axios.get(`${API}/interests`, { headers }),
-        axios.get(`${API}/assigned-issues`, { headers }),
-      ]);
+    const [
+      issueResponse,
+      interestResponse,
+      assignedResponse,
+    ] = await Promise.all([
+      axios.get(`${API}/issues`, { headers }),
+      axios.get(`${API}/interests`, { headers }),
+      axios.get(`${API}/assigned-issues`, { headers }),
+    ]);
 
-      setIssues(
-        Array.isArray(issueResponse.data)
-          ? issueResponse.data
-          : []
-      );
+    setIssues(
+      Array.isArray(issueResponse.data)
+        ? issueResponse.data
+        : []
+    );
 
-      setInterests(
-        Array.isArray(interestResponse.data)
-          ? interestResponse.data
-          : []
-      );
+    setInterests(
+      Array.isArray(interestResponse.data)
+        ? interestResponse.data
+        : []
+    );
 
-      setAssignedIssues(
-        Array.isArray(assignedResponse.data)
-          ? assignedResponse.data
-          : []
-      );
-    } catch (err) {
-      setError(
+    setAssignedIssues(
+      Array.isArray(assignedResponse.data)
+        ? assignedResponse.data
+        : []
+    );
+  } catch (err) {
+    console.error('NGO dashboard loading failed:', {
+      url: err.config?.url,
+      status: err.response?.status,
+      response: err.response?.data,
+      message: err.message,
+    });
+
+    setError(
+      `${err.config?.url || 'NGO API'} | Status: ${
+        err.response?.status || 'No response'
+      } | ${
         err.response?.data?.error ||
-          'Unable to load NGO data. Please try again.'
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [approved, token]);
+        err.message ||
+        'Unknown error'
+      }`
+    );
+  } finally {
+    setLoading(false);
+  }
+}, [approved, token]);
+useEffect(() => {
+  loadData();
+}, [loadData]);
+// AI VERIFICATION POPUP PROGRESS AND AUTO-CLOSE
+useEffect(() => {
+  if (!verification) return;
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  if (verification.status === 'pending') {
+    const timer = setInterval(() => {
+      setVerificationProgress((previous) =>
+        Math.min(previous + 1, 95)
+      );
+    }, 700);
+
+    return () => clearInterval(timer);
+  }
+
+  const timer = setTimeout(() => {
+    setVerification(null);
+    setVerificationProgress(0);
+  }, 6000);
+
+  return () => clearTimeout(timer);
+}, [verification]);
 
   // SAVE SUPPORTED CATEGORIES
   const saveSupportedCategories = async () => {
@@ -214,64 +248,117 @@ function NgoDashboard({ token, user, onLogout }) {
     }
   };
 
-  // NGO SUBMITS RESOLUTION NOTE AND REPAIR PHOTO
-  const submitResolution = async (issueId) => {
-    const form = resolutionForms[issueId];
+  
+  // NGO SUBMITS RESOLUTION NOTE, REPAIR PHOTO AND GPS LOCATION
+ // NGO SUBMITS RESOLUTION AND VERIFIES REPAIR PHOTO
+const submitResolution = async (issueId) => {
+  const form = resolutionForms[issueId];
 
-    if (!form?.note?.trim()) {
-      setError('Please enter a resolution note.');
-      return;
-    }
+  if (!form?.note?.trim()) {
+    setError('Please enter a resolution note.');
+    return;
+  }
 
-    if (!form?.photo) {
-      setError('Please upload a repair photo.');
-      return;
-    }
+  if (!form?.photo) {
+    setError('Please upload a repair photo.');
+    return;
+  }
 
-    setSubmittingResolutionId(issueId);
-    setError('');
-    setMessage('');
+  setSubmittingResolutionId(issueId);
+  setError('');
+  setMessage('');
 
-    try {
-      const formData = new FormData();
+  // Open AI verification popup
+  setVerificationProgress(0);
+  setVerification({
+    status: 'pending',
+    reason: '',
+  });
 
-      formData.append('note', form.note.trim());
-      formData.append('repairImage', form.photo);
+  try {
+    const formData = new FormData();
 
-      const response = await axios.post(
-        `${API}/assigned-issues/${issueId}/submit-resolution`,
-        formData,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
+    formData.append('note', form.note.trim());
+    formData.append('repairImage', form.photo);
 
-      setMessage(
-        response.data.message ||
-          'Resolution submitted successfully.'
-      );
-
-      setResolutionForms((previous) => ({
-        ...previous,
-        [issueId]: {
-          note: '',
-          photo: null,
+    const response = await axios.post(
+      `${API}/assigned-issues/${issueId}/submit-resolution`,
+      formData,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
         },
-      }));
+      }
+    );
 
-      await loadData();
-    } catch (err) {
+    // Successful AI verification
+    setVerificationProgress(100);
+
+    setVerification({
+      status: 'verified',
+      reason:
+        response.data.reason ||
+        response.data.message ||
+        'The repair photo passed AI verification.',
+    });
+
+    setMessage(
+      response.data.message ||
+        'Resolution accepted successfully.'
+    );
+
+    setResolutionForms((previous) => ({
+      ...previous,
+      [issueId]: {
+        note: '',
+        photo: null,
+      },
+    }));
+
+    await loadData();
+
+  } catch (err) {
+    const result = String(
+      err.response?.data?.result ||
+      err.response?.data?.status ||
+      ''
+    ).toLowerCase();
+
+    const isReview =
+      result === 'needs_review' ||
+      result === 'needs review';
+
+    const isMismatch =
+      result === 'mismatch' ||
+      result === 'rejected';
+
+    setVerificationProgress(100);
+
+    setVerification({
+      status: isReview
+        ? 'review'
+        : isMismatch
+          ? 'mismatch'
+          : 'error',
+      reason:
+        err.response?.data?.reason ||
+        err.response?.data?.error ||
+        'Unable to complete AI verification.',
+    });
+
+    if (!isReview && !isMismatch) {
       setError(
         err.response?.data?.error ||
-          'Could not submit resolution. Please try again.'
+        'Could not submit resolution. Please try again.'
       );
-    } finally {
-      setSubmittingResolutionId(null);
     }
-  };
 
+    await loadData();
+
+  } finally {
+    setSubmittingResolutionId(null);
+  }
+};
   const interestedIssueIds = new Set(
     interests
       .filter(
@@ -284,6 +371,176 @@ function NgoDashboard({ token, user, onLogout }) {
 
   return (
     <div className="ngo-dashboard">
+      {/* AI VERIFICATION POPUP */}
+{verification && (() => {
+  const isPending = verification.status === 'pending';
+  const isVerified = verification.status === 'verified';
+  const isMismatch = verification.status === 'mismatch';
+  const isReview = verification.status === 'review';
+  const isError = verification.status === 'error';
+
+  const statusColor = isPending
+    ? '#2563eb'
+    : isVerified
+      ? '#16a34a'
+      : isMismatch
+        ? '#dc2626'
+        : '#d97706';
+
+  const statusTitle = isPending
+    ? 'AI IMAGE VERIFICATION'
+    : isVerified
+      ? 'IMAGE VERIFIED'
+      : isMismatch
+        ? 'REPORT REJECTED'
+        : isReview
+          ? 'MANUAL REVIEW REQUIRED'
+          : 'VERIFICATION FAILED';
+
+  const statusMessage = isPending
+    ? 'Checking your repair photo...'
+    : isVerified
+      ? 'Your repair photo has passed AI verification.'
+      : isMismatch
+        ? 'The repair photo does not match the reported issue.'
+        : isReview
+          ? 'The repair photo needs further manual verification.'
+          : 'The verification request could not be completed.';
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 99999,
+        background: 'rgba(15, 23, 42, 0.65)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '20px',
+      }}
+    >
+      <div
+        style={{
+          background: '#ffffff',
+          width: '100%',
+          maxWidth: '440px',
+          padding: '32px 26px',
+          borderRadius: '18px',
+          textAlign: 'center',
+          boxShadow: '0 20px 60px rgba(0,0,0,0.25)',
+        }}
+      >
+        {isPending ? (
+          <div style={{ fontSize: '48px', marginBottom: '12px' }}>
+            🤖
+          </div>
+        ) : (
+          <ShieldCheck
+            size={46}
+            color={statusColor}
+            style={{ marginBottom: '12px' }}
+          />
+        )}
+
+        <h2
+          style={{
+            color: statusColor,
+            fontSize: '21px',
+            margin: '8px 0',
+          }}
+        >
+          {statusTitle}
+        </h2>
+
+        <p style={{ color: '#475569', lineHeight: 1.6 }}>
+          {statusMessage}
+        </p>
+
+        <div
+          style={{
+            height: '10px',
+            background: '#e2e8f0',
+            borderRadius: '20px',
+            overflow: 'hidden',
+            marginTop: '24px',
+          }}
+        >
+          <div
+            style={{
+              width: `${verificationProgress}%`,
+              height: '100%',
+              background: statusColor,
+              borderRadius: '20px',
+              transition: 'width 0.5s ease',
+            }}
+          />
+        </div>
+
+        <p
+          style={{
+            color: statusColor,
+            fontWeight: 700,
+            margin: '12px 0',
+          }}
+        >
+          {verificationProgress}%
+        </p>
+
+        {!isPending && (
+          <div
+            style={{
+              background: isVerified
+                ? '#f0fdf4'
+                : isMismatch
+                  ? '#fef2f2'
+                  : '#fffbeb',
+              border: `1px solid ${statusColor}`,
+              borderRadius: '10px',
+              padding: '13px',
+              marginTop: '14px',
+              color: statusColor,
+            }}
+          >
+            <strong>
+              {isVerified
+                ? '✅ RELEVANT — VERIFIED'
+                : isMismatch
+                  ? '❌ MISMATCH — REPORT REJECTED'
+                  : isReview
+                    ? '⚠️ NEEDS REVIEW'
+                    : '⚠️ VERIFICATION ERROR'}
+            </strong>
+
+            {verification.reason && (
+              <p
+                style={{
+                  color: '#374151',
+                  marginBottom: 0,
+                  marginTop: '8px',
+                }}
+              >
+                {verification.reason}
+              </p>
+            )}
+          </div>
+        )}
+
+        <small
+          style={{
+            display: 'block',
+            marginTop: '18px',
+            color: '#64748b',
+          }}
+        >
+          {isPending
+            ? 'Please wait while AI checks your repair photo.'
+            : 'Closing automatically...'}
+        </small>
+      </div>
+    </div>
+  );
+})()}
       <header className="ngo-header">
         <div className="ngo-brand">
           <span className="ngo-brand-icon">

@@ -49,8 +49,10 @@ const NAV_ITEMS = [
 
 
 function DepartmentDashboard({ token, user, onLogout }) {
-  const [issues, setIssues] = useState([]);
-  const [filter, setFilter] = useState('All');
+const [issues, setIssues] = useState([]);
+const [ngoIssues, setNgoIssues] = useState([]);
+const [ngoIssuesLoading, setNgoIssuesLoading] = useState(false);
+const [ngoIssuesError, setNgoIssuesError] = useState('');  const [filter, setFilter] = useState('All');
   const [search, setSearch] = useState('');
   const [notes, setNotes] = useState({});
   const [pendingStatus, setPendingStatus] = useState({});
@@ -69,28 +71,59 @@ function DepartmentDashboard({ token, user, onLogout }) {
   const [processingNgoId, setProcessingNgoId] = useState(null);
   const isAdmin = user?.role === 'admin';
 
-  const loadIssues = useCallback(async (showRefresh = false) => {
-    if (showRefresh) setRefreshing(true);
-    else setLoading(true);
+ 
+const loadIssues = useCallback(async (showRefresh = false) => {
+  if (showRefresh) setRefreshing(true);
+  else setLoading(true);
 
-    try {
-      setError('');
+  setNgoIssuesLoading(true);
 
-      const response = await axios.get(`${API}/department`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+  try {
+    setError('');
+    setNgoIssuesError('');
 
-      setIssues(Array.isArray(response.data) ? response.data : []);
-    } catch (err) {
-      setError(
-        err.response?.data?.error ||
-          'Unable to load complaints. Please try again.'
+    const headers = {
+      Authorization: `Bearer ${token}`,
+    };
+
+    const [departmentResponse, ngoResponse] = await Promise.allSettled([
+      axios.get(`${API}/department`, { headers }),
+      axios.get(`${API}/ngo-assigned`, { headers }),
+    ]);
+
+    if (departmentResponse.status === 'fulfilled') {
+      setIssues(
+        Array.isArray(departmentResponse.value.data)
+          ? departmentResponse.value.data
+          : []
       );
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
+    } else {
+      throw departmentResponse.reason;
     }
-  }, [token]);
+
+    if (ngoResponse.status === 'fulfilled') {
+      setNgoIssues(
+        Array.isArray(ngoResponse.value.data)
+          ? ngoResponse.value.data
+          : []
+      );
+    } else {
+      setNgoIssuesError(
+        ngoResponse.reason.response?.data?.error ||
+          'Unable to load NGO-assigned complaints.'
+      );
+    }
+  } catch (err) {
+    setError(
+      err.response?.data?.error ||
+        'Unable to load complaints. Please try again.'
+    );
+  } finally {
+    setLoading(false);
+    setRefreshing(false);
+    setNgoIssuesLoading(false);
+  }
+}, [token]);
 
     const loadNgoApplications = useCallback(async () => {
     if (!isAdmin) return;
@@ -349,7 +382,19 @@ const updateStatus = async (issue) => {
             </button>
           ))}
         </nav>
-
+          <button
+  className={`cp-nav-item ${
+    activeSection === 'ngo-complaints' ? 'active' : ''
+  }`}
+  onClick={() => {
+    setActiveSection('ngo-complaints');
+    setSidebarOpen(false);
+  }}
+>
+  <Users size={19} />
+  <span>NGO Complaints</span>
+  <span className="cp-nav-count">{ngoIssues.length}</span>
+</button>
           {isAdmin && (
             <button
               className={`cp-nav-item ${activeSection === 'ngos' ? 'active' : ''}`}
@@ -563,23 +608,26 @@ const updateStatus = async (issue) => {
                   )}
                 </section>
               )}
-            <section className="cp-page-heading">
-            <div>
-              <div className="cp-eyebrow">CIVIC OPERATIONS CENTER</div>
-              <h1>{filter === 'All' ? 'Dashboard overview' : `${filter} complaints`}</h1>
-              <p>
-                Monitor community issues, coordinate action, and track resolution.
-              </p>
-            </div>
-            <button
-              className="cp-button cp-button-secondary"
-              onClick={() => loadIssues(true)}
-              disabled={refreshing}
-            >
-              <RefreshCw size={16} className={refreshing ? 'cp-spin' : ''} />
-              {refreshing ? 'Refreshing' : 'Refresh data'}
-            </button>
-          </section>
+              
+         {activeSection === 'complaints' && (
+  <section className="cp-page-heading">
+    <div>
+      <div className="cp-eyebrow">CIVIC OPERATIONS CENTER</div>
+      <h1>{filter === 'All' ? 'Dashboard overview' : `${filter} complaints`}</h1>
+      <p>
+        Monitor community issues, coordinate action, and track resolution.
+      </p>
+    </div>
+    <button
+      className="cp-button cp-button-secondary"
+      onClick={() => loadIssues(true)}
+      disabled={refreshing}
+    >
+      <RefreshCw size={16} className={refreshing ? 'cp-spin' : ''} />
+      {refreshing ? 'Refreshing' : 'Refresh data'}
+    </button>
+  </section>
+)}
 
           {error && (
             <div className="cp-error-banner" role="alert">
@@ -975,7 +1023,80 @@ const updateStatus = async (issue) => {
             )}
           </section>
 
+             {activeSection === 'ngo-complaints' && (
+  <section className="cp-ngo-applications-section">
+    <div className="cp-page-heading">
+      <div>
+        <div className="cp-eyebrow">NGO OPERATIONS</div>
+        <h1>NGO-Assigned Complaints</h1>
+        <p>Monitor complaints assigned to registered NGOs.</p>
+      </div>
+      <button
+        className="cp-button cp-button-secondary"
+        onClick={() => loadIssues(true)}
+        disabled={ngoIssuesLoading}
+      >
+        <RefreshCw size={16} />
+        {ngoIssuesLoading ? 'Refreshing...' : 'Refresh'}
+      </button>
+    </div>
+
+    {ngoIssuesError && (
+      <div className="cp-error-banner">
+        <AlertCircle size={18} />
+        <span>{ngoIssuesError}</span>
+      </div>
+    )}
+
+    {ngoIssuesLoading ? (
+      <div className="cp-state-panel">Loading NGO complaints...</div>
+    ) : ngoIssues.length === 0 ? (
+      <div className="cp-state-panel">No NGO-assigned complaints found.</div>
+    ) : (
+      <div className="cp-complaint-list">
+        {ngoIssues.map((issue) => (
+          <article className="cp-complaint-card" key={issue._id}>
+            <div className="cp-complaint-main">
+              <h3>{issue.title || issue.category || 'Civic complaint'}</h3>
+              <p className="cp-complaint-description">
+                {issue.description || 'No description provided.'}
+              </p>
+              <div className="cp-complaint-meta">
+                <span>
+                  <MapPin size={15} />
+                  {issue.location?.address || 'Location unavailable'}
+                </span>
+                <span>
+                  <ClipboardList size={15} />
+                  {issue.category || 'Uncategorized'}
+                </span>
+              </div>
+              <p className="cp-reporter">
+                Status: <strong>{issue.status}</strong>
+              </p>
+              <p className="cp-reporter">
+                Assigned NGO: <strong>{issue.assignedNgo?.name || 'Unknown NGO'}</strong>
+              </p>
+              {issue.ngoResolutionNote && (
+                <p className="cp-reporter">
+                  Resolution note: {issue.ngoResolutionNote}
+                </p>
+              )}
+              {issue.ngoResolutionImageUrl && (
+                <a href={issue.ngoResolutionImageUrl} target="_blank" rel="noreferrer">
+                  View NGO repair photo
+                </a>
+              )}
+            </div>
+          </article>
+        ))}
+      </div>
+    )}
+  </section>
+)}
+
           <footer className="cp-page-footer">
+           
             <span>© {new Date().getFullYear()} CivicPulse</span>
             <span>Secure · Transparent · Community-driven</span>
           </footer>

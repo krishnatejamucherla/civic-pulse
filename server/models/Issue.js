@@ -47,6 +47,7 @@ resolutionSubmittedAt: {
   default: null,
 },
 
+
     category: {
       type: String,
       required: true,

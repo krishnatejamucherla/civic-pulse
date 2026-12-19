@@ -1,6 +1,7 @@
 
 import express from 'express';
 import mongoose from 'mongoose';
+import { verifyIssueImage } from '../services/geminiService.js';
 import multer from 'multer';
 import fs from 'fs';
 import Issue from '../models/Issue.js';
@@ -230,24 +231,22 @@ router.post('/issues/:id/interest', async (req, res) => {
 // GET COMPLAINTS ASSIGNED TO THIS NGO
 router.get('/assigned-issues', async (req, res) => {
   try {
-    const issues = await Issue.find({
+    const assignedIssues = await Issue.find({
       assignedNgo: req.ngo._id,
     })
       .populate('reportedBy', 'name')
-      .populate('assignedNgo', 'organizationName name')
-      .sort({ assignedAt: -1 });
+      .sort({ assignedAt: -1 })
+      .lean();
 
-    return res.json(issues);
+    return res.json(assignedIssues);
   } catch (error) {
-    console.error('NGO assigned issues error:', error.message);
+    console.error('NGO assigned complaints error:', error);
 
     return res.status(500).json({
-      error: 'Could not fetch assigned complaints',
+      error: 'Could not fetch assigned complaints.',
     });
   }
 });
-
-// NGO SUBMITS RESOLUTION NOTE AND REPAIR PHOTO
 router.post(
   '/assigned-issues/:id/submit-resolution',
   upload.single('repairImage'),
@@ -256,7 +255,10 @@ router.post(
 
     try {
       const { id } = req.params;
-      const note = String(req.body.note || '').trim().slice(0, 500);
+
+      const note = String(req.body.note || '')
+        .trim()
+        .slice(0, 500);
 
       if (!mongoose.isValidObjectId(id)) {
         return res.status(400).json({
@@ -293,34 +295,60 @@ router.post(
         });
       }
 
+      // Verify repair photo using Gemini AI
+      const aiResult = await verifyIssueImage(
+        uploadedFile.path,
+        issue.category
+      );
+
+     if (aiResult.result !== 'likely_relevant') {
+  const isReview = aiResult.result === 'needs_review';
+
+  return res.status(400).json({
+    rejected: true,
+    result: isReview ? 'needs_review' : 'mismatch',
+    reason: aiResult.reason,
+    error: isReview
+      ? 'Repair photo requires manual review.'
+      : 'Repair photo does not match the complaint.',
+  });
+}
+      // AI verification passed: mark complaint Resolved
       const now = new Date();
 
-      issue.ngoResolutionNote = note;
-
-      issue.ngoResolutionImageUrl =
+      const repairImageUrl =
         `${req.protocol}://${req.get('host')}/uploads/${uploadedFile.filename}`;
 
+      issue.ngoResolutionNote = note;
+      issue.ngoResolutionImageUrl = repairImageUrl;
+
+      issue.repairImageUrl = repairImageUrl;
+      issue.resolutionNote = note;
+
       issue.resolutionSubmittedAt = now;
-      issue.status = 'Pending Verification';
+      issue.resolvedAt = now;
+      issue.resolvedBy = req.ngo._id;
+
+      issue.status = 'Resolved';
 
       issue.statusHistory.push({
-        status: 'Pending Verification',
+        status: 'Resolved',
         updatedBy: req.ngo._id,
-        note: `NGO resolution submitted: ${note}`,
+        note: `NGO resolution accepted. AI photo verification passed. ${note}`,
         changedAt: now,
       });
 
       await issue.save();
 
-      // Notify citizen that NGO has submitted the repair
+      // Notify citizen of accepted resolution
       if (issue.reportedBy) {
         try {
           await Notification.create({
             recipient: issue.reportedBy,
             issue: issue._id,
-            title: 'Complaint resolution submitted',
-            message: `The NGO has submitted a repair update for "${issue.title}". It is now awaiting verification.`,
-            status: 'Pending Verification',
+            title: 'Complaint resolved',
+            message: `The NGO repair for "${issue.title}" passed AI photo verification and has been marked Resolved.`,
+            status: 'Resolved',
           });
         } catch (notificationError) {
           console.error(
@@ -330,20 +358,29 @@ router.post(
         }
       }
 
+      // Keep uploaded image after successful resolution
       uploadedFile = null;
 
       return res.status(200).json({
-        message: 'Resolution submitted successfully. The complaint is now Pending Verification.',
+        accepted: true,
+        message: 'Resolution accepted. AI photo verification passed. Complaint marked Resolved.',
         issue,
       });
     } catch (error) {
-      console.error('NGO resolution submission error:', error.message);
+      console.error(
+        'NGO resolution submission error:',
+        error.message
+      );
 
       return res.status(500).json({
-        error: 'Could not submit complaint resolution.',
+        error: 'Could not verify or submit complaint resolution.',
       });
     } finally {
-      if (uploadedFile && fs.existsSync(uploadedFile.path)) {
+      // Delete image if submission was rejected or failed
+      if (
+        uploadedFile &&
+        fs.existsSync(uploadedFile.path)
+      ) {
         try {
           fs.unlinkSync(uploadedFile.path);
         } catch (fileError) {
@@ -356,6 +393,10 @@ router.post(
     }
   }
 );
+
+// NGO SUBMITS RESOLUTION NOTE AND REPAIR PHOTO
+
+
 
 // GET NGO INTERESTS
 router.get('/interests', async (req, res) => {
@@ -380,36 +421,17 @@ router.get('/interests', async (req, res) => {
 });
 
 // BUILD NGO COMPLAINT MATCHING FILTER
+// BUILD NGO COMPLAINT MATCHING FILTER — CITY ONLY
 function buildIssueFilter(ngo) {
   const city = ngo.city?.trim();
-  const categories = ngo.supportedCategories || [];
 
-  if (!city || categories.length === 0) {
+  if (!city) {
     return {
-      _id: {
-        $exists: false,
-      },
+      _id: { $exists: false },
     };
   }
 
   const escapedCity = city.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-  const categoryRegex = categories
-    .filter((category) => category.trim())
-    .map((category) =>
-      new RegExp(
-        `^${category.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`,
-        'i'
-      )
-    );
-
-  if (categoryRegex.length === 0) {
-    return {
-      _id: {
-        $exists: false,
-      },
-    };
-  }
 
   return {
     status: 'Reported',
@@ -417,10 +439,6 @@ function buildIssueFilter(ngo) {
       $regex: `^${escapedCity}$`,
       $options: 'i',
     },
-    category: {
-      $in: categoryRegex,
-    },
   };
 }
-
 export default router;

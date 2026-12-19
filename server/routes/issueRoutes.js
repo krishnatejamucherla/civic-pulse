@@ -619,8 +619,9 @@ router.patch(
   }
 );
 
+
 // GET /api/issues/department
-// Return complaints assigned to the logged-in department
+// Return only complaints handled directly by the department
 
 router.get(
   '/department',
@@ -628,32 +629,26 @@ router.get(
   allowRoles('department', 'admin'),
   async (req, res) => {
     try {
-      const user = await User.findById(
-        req.user.userId
-      );
+      const user = await User.findById(req.user.userId);
 
-      if (
-        !user ||
-        !['department', 'admin'].includes(user.role)
-      ) {
+      if (!user || !['department', 'admin'].includes(user.role)) {
         return res.status(403).json({
           error: 'Department staff or admin access required',
         });
       }
 
-      const filter =
-        user.role === 'admin'
-          ? {}
-          : { department: user.department };
-
-      if (
-        user.role === 'department' &&
-        !user.department
-      ) {
+      if (user.role === 'department' && !user.department) {
         return res.status(403).json({
           error: 'No department assigned to this account',
         });
       }
+
+      const filter = {
+        assignedNgo: null,
+        ...(user.role === 'department'
+          ? { department: user.department }
+          : {}),
+      };
 
       const issues = await Issue.find(filter)
         .populate('reportedBy', 'name email');
@@ -677,5 +672,55 @@ router.get(
     }
   }
 );
+
+
+// GET /api/issues/ngo-assigned
+// Return all NGO-assigned complaints to department staff and admins
+
+router.get(
+  '/ngo-assigned',
+  authMiddleware,
+  allowRoles('department', 'admin'),
+  async (req, res) => {
+    try {
+      const user = await User.findById(req.user.userId);
+
+      if (!user || !['department', 'admin'].includes(user.role)) {
+        return res.status(403).json({
+          error: 'Department staff or admin access required',
+        });
+      }
+
+      const filter = {
+        assignedNgo: { $ne: null },
+        ...(user.role === 'department'
+          ? { department: user.department }
+          : {}),
+      };
+
+      const issues = await Issue.find(filter)
+        .populate('reportedBy', 'name email')
+        .populate('assignedNgo', 'name email');
+
+      issues.sort(
+        (a, b) =>
+          b.priorityScore - a.priorityScore ||
+          new Date(a.createdAt) - new Date(b.createdAt)
+      );
+
+      return res.json(issues);
+    } catch (error) {
+      console.error(
+        'NGO-assigned complaints error:',
+        error.message
+      );
+
+      return res.status(500).json({
+        error: 'Failed to fetch NGO-assigned complaints',
+      });
+    }
+  }
+);
+
 
 export default router;

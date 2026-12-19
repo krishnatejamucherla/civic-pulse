@@ -588,75 +588,7 @@ const getCurrentLocation = () => {
   setLocationAccuracy(null);
   setLocationStatus('Detecting your current location...');
 
-  navigator.geolocation.getCurrentPosition(
-    (position) => {
-      locationRequestRef.current = false;
-      setLocationLoading(false);
-
-      const { latitude, longitude, accuracy } = position.coords;
-
-      if (
-        !Number.isFinite(latitude) ||
-        !Number.isFinite(longitude) ||
-        latitude < -90 ||
-        latitude > 90 ||
-        longitude < -180 ||
-        longitude > 180
-      ) {
-        setLocationStatus('The browser returned invalid coordinates.');
-        return;
-      }
-
-      const measuredAccuracy = Math.round(accuracy);
-
-      setLocationAccuracy(measuredAccuracy);
-
-      // Preserve the detected accuracy when updating the selected location.
-      setSelectedLocation([latitude, longitude]);
-
-      setFormData((previous) => ({
-        ...previous,
-        address: `Detected location (accuracy ±${measuredAccuracy} m): ${latitude.toFixed(6)}, ${longitude.toFixed(6)}`,
-      }));
-
-      if (accuracy > 100) {
-        setLocationStatus(
-          `Approximate location: ±${measuredAccuracy} m accuracy. You can move the map marker to the incident location.`
-        );
-      } else {
-        setLocationStatus(
-          `Location detected. Accuracy: ±${measuredAccuracy} m.`
-        );
-      }
-    },
-    (error) => {
-      locationRequestRef.current = false;
-      setLocationLoading(false);
-
-      if (error.code === 1) {
-        setLocationStatus(
-          'Location permission denied. Allow location access in Chrome site settings.'
-        );
-      } else if (error.code === 2) {
-        setLocationStatus(
-          'Location unavailable. Check Wi-Fi and Ubuntu location services.'
-        );
-      } else if (error.code === 3) {
-        setLocationStatus(
-          'Location request timed out. Please try again.'
-        );
-      } else {
-        setLocationStatus('Unable to detect location. Please try again.');
-      }
-
-      console.error('Location error:', error.code, error.message);
-    },
-    {
-      enableHighAccuracy: true,
-      timeout: 30000,
-      maximumAge: 0,
-    }
-  );
+ 
 };
 
   /* -------------------------------------------------
