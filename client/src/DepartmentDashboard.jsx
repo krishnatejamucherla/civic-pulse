@@ -655,6 +655,51 @@ const updateStatus = async (issue) => {
             </button>
           </section>
 
+<section className="cp-complaint-graph">
+  <div className="cp-graph-heading">
+    <div>
+      <h2>Complaint Overview</h2>
+      <p>Current complaint status distribution</p>
+    </div>
+  </div>
+
+  <div className="cp-graph-bars">
+    {[
+      { label: 'Reported', value: counts.Reported, color: '#64748b' },
+      { label: 'In Progress', value: counts['In Progress'], color: '#d97706' },
+      { label: 'Resolved', value: counts.Resolved, color: '#15803d' },
+      { label: 'Rejected', value: counts.Rejected, color: '#dc2626' },
+    ].map((item) => {
+      const maxValue = Math.max(
+        counts.Reported,
+        counts['In Progress'],
+        counts.Resolved,
+        counts.Rejected || 0,
+        1
+      );
+
+      return (
+        <div className="cp-graph-row" key={item.label}>
+          <div className="cp-graph-label">
+            <span>{item.label}</span>
+            <strong>{loading ? '—' : item.value}</strong>
+          </div>
+
+          <div className="cp-graph-track">
+            <div
+              className="cp-graph-fill"
+              style={{
+                width: `${loading ? 0 : (item.value / maxValue) * 100}%`,
+                background: item.color,
+              }}
+            />
+          </div>
+        </div>
+      );
+    })}
+  </div>
+</section>
+
           {criticalCount > 0 && (
             <div className="cp-priority-banner">
               <span className="cp-priority-icon">
