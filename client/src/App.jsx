@@ -1976,10 +1976,16 @@ className="grid-panel auth-layout-panel"    style={{ margin: '25px 5% 0' }}
     <div className="verification-modal-overlay">
       <div className="verification-modal">
 
-        <ShieldCheck
-          size={42}
-          color={statusColor}
-        />
+        
+{isPending ? (
+  <div className="ai-verification-emoji">🤖</div>
+) : (
+  <ShieldCheck
+    size={42}
+    color={statusColor}
+  />
+)}
+
 
         <h2 style={{ color: statusColor }}>
           {statusTitle}

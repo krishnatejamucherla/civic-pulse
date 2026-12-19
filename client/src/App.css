@@ -533,3 +533,19 @@ button { cursor: pointer; }
     padding: 16px;
   }
 }
+
+.ai-verification-emoji {
+  font-size: 48px;
+  display: inline-block;
+  animation: aiEmojiRotate 2s linear infinite;
+  margin-bottom: 8px;
+}
+
+@keyframes aiEmojiRotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
